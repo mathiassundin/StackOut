@@ -49,6 +49,8 @@
 
     GameModel.on('message', (text) => GameController.setMessage(text));
 
+    ViewUtils.blockTextCopying();
+
     // Webbläsare tillåter ljud först efter att användaren har rört sidan.
     const unlockSound = () => {
         if (PreferencesModel.isSoundOn()) SoundView.unlock();

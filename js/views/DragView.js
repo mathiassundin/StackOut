@@ -9,6 +9,8 @@
 const DragView = {
     THRESHOLD_PX: 8,
     RETURN_MS: 180,
+    // Det räcker att det dragna kortet överlappar högen så här många pixlar (både på bredden och höjden).
+    TOUCH_PX: 4,
     // Nära skärmens över-/underkant skrollar sidan, så att man når högar utanför skärmen (mobil).
     EDGE_PX: 70,
     EDGE_SCROLL_PX: 14,
@@ -55,7 +57,7 @@ const DragView = {
         if (!d.active) {
             const dist = Math.hypot(e.clientX - d.startX, e.clientY - d.startY);
             if (dist < this.THRESHOLD_PX) return;
-            if (!this.start(e)) {
+            if (!this.start()) {
                 this.drag = null;
                 return;
             }
@@ -89,7 +91,7 @@ const DragView = {
         }
     },
 
-    start(e) {
+    start() {
         const d = this.drag;
         if (!this.handlers.canDrag(d.source, d.index)) return false;
 
@@ -110,8 +112,9 @@ const DragView = {
         d.active = true;
         d.ghost = ghost;
         d.originRect = rect;
-        d.offsetX = e.clientX - rect.left;
-        d.offsetY = e.clientY - rect.top;
+        // Kortet följer pekaren från den punkt där man tog tag i det.
+        d.offsetX = d.startX - rect.left;
+        d.offsetY = d.startY - rect.top;
         d.targets = this.handlers.getDropTargets(d.source, d.index);
         d.el.classList.add('drag-origin');
         document.body.classList.add('is-dragging');
@@ -146,13 +149,33 @@ const DragView = {
         }
     },
 
-    /* Den giltiga hög som pekaren befinner sig över, eller null. */
+    /*
+     * Den giltiga hög som det dragna kortet nuddar, eller null.
+     * Nuddar kortet flera högar vinner den med störst överlapp. Står pekaren
+     * direkt över en giltig hög gäller den alltid.
+     */
     targetAt(x, y) {
         const d = this.drag;
         const under = document.elementFromPoint(x, y);
-        const dropEl = under && under.closest('[data-drop]');
-        if (!dropEl || !d.targets.includes(dropEl.dataset.drop)) return null;
-        return dropEl.dataset.drop;
+        const pointed = under && under.closest('[data-drop]');
+        if (pointed && d.targets.includes(pointed.dataset.drop)) return pointed.dataset.drop;
+
+        const g = d.ghost.getBoundingClientRect();
+        let best = null;
+        let bestArea = 0;
+        d.targets.forEach(t => {
+            const el = document.querySelector(`[data-drop="${t}"]`);
+            if (!el) return;
+            const r = el.getBoundingClientRect();
+            const overlapX = Math.min(g.right, r.right) - Math.max(g.left, r.left);
+            const overlapY = Math.min(g.bottom, r.bottom) - Math.max(g.top, r.top);
+            if (overlapX < this.TOUCH_PX || overlapY < this.TOUCH_PX) return;
+            if (overlapX * overlapY > bestArea) {
+                bestArea = overlapX * overlapY;
+                best = t;
+            }
+        });
+        return best;
     },
 
     updateHover(x, y) {
@@ -172,6 +195,7 @@ const DragView = {
             return;
         }
 
+        this.moveGhost(e.clientX, e.clientY);
         const target = this.targetAt(e.clientX, e.clientY);
         let success = false;
         if (target) {

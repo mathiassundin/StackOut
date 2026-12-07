@@ -12,16 +12,18 @@ const CardRenderer = {
     },
 
     renderCardHTML(card, labelText = '') {
-        if (!card) return `<span class="card-label">${labelText}</span><span style="font-size:0.7rem;">Tom</span>`;
+        // Utan etikett (t.ex. handkort, där rubriken ovanför räcker) visas bara värdet.
+        const label = labelText ? `<span class="card-label">${labelText}</span>` : '';
+        if (!card) return `${label}<span style="font-size:0.7rem;">Tom</span>`;
         if (card.type === 'joker') {
             let repValue = card.använtVarde ? ` (${card.använtVarde})` : '';
             return `
-                <span class="card-label">${labelText}</span>
+                ${label}
                 <span class="card-value">J${repValue}</span>
                 <span class="joker-badge">JOKER</span>
             `;
         }
-        return `<span class="card-label">${labelText}</span><span class="card-value">${card.value}</span>`;
+        return `${label}<span class="card-value">${card.value}</span>`;
     },
 
     formatCardText(k) {

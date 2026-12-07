@@ -282,7 +282,7 @@ const GameView = {
         let isStockSelected = state.selectedCard && state.selectedCard.source === 'stock';
 
         pStockTopEl.className = `card ${CardRenderer.getCardClass(topUserStock)} ${isStockSelected ? 'selected' : ''}`;
-        pStockTopEl.innerHTML = CardRenderer.renderCardHTML(topUserStock, 'Starthög');
+        pStockTopEl.innerHTML = CardRenderer.renderCardHTML(topUserStock);
         pStockTopEl.dataset.slot = `p${myPlayerId}-stock`;
         this.setDragSource(pStockTopEl, canAct && topUserStock ? 'stock-0' : null);
     },
@@ -334,7 +334,7 @@ const GameView = {
             }
             btn.dataset.slot = `p${myPlayerId}-hand-${index}`;
             this.setDragSource(btn, canAct ? `hand-${index}` : null);
-            btn.innerHTML = CardRenderer.renderCardHTML(card, 'Hand');
+            btn.innerHTML = CardRenderer.renderCardHTML(card);
             btn.onclick = () => this.handlers.onSelectCard('hand', index);
             handContainer.appendChild(btn);
         });
