@@ -1,0 +1,31 @@
+/*
+ * VIEW – Hjälpfunktioner för att rendera kort som HTML.
+ */
+const CardRenderer = {
+    getCardClass(card) {
+        if (!card) return 'empty-slot';
+        if (card.type === 'joker') return 'joker';
+        if (card.value >= 1 && card.value <= 5) return 'blue';
+        if (card.value >= 6 && card.value <= 8) return 'green';
+        if (card.value >= 9 && card.value <= 12) return 'red';
+        return '';
+    },
+
+    renderCardHTML(card, labelText = '') {
+        if (!card) return `<span class="card-label">${labelText}</span><span style="font-size:0.7rem;">Tom</span>`;
+        if (card.type === 'joker') {
+            let repValue = card.använtVarde ? ` (${card.använtVarde})` : '';
+            return `
+                <span class="card-label">${labelText}</span>
+                <span class="card-value">J${repValue}</span>
+                <span class="joker-badge">JOKER</span>
+            `;
+        }
+        return `<span class="card-label">${labelText}</span><span class="card-value">${card.value}</span>`;
+    },
+
+    formatCardText(k) {
+        if (!k) return '';
+        return k.type === 'joker' ? 'J' : String(k.value);
+    }
+};
