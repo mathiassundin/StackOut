@@ -20,6 +20,12 @@ const GameController = {
         GameModel.latestMoveInfo = null;
     },
 
+    /* Ett spel pågår: det finns spelare, ingen har vunnit och spelplanen visas (inte menyn/lobbyn). */
+    isGameActive() {
+        const state = GameModel.state;
+        return state.players.length > 0 && !state.gameOver && !SetupView.isModalVisible();
+    },
+
     setMessage(text) {
         if (!GameModel.state.gameOver) {
             GameView.setBannerText(text);
@@ -255,6 +261,8 @@ const GameController = {
         if (SessionModel.gameType === 'online' && SessionModel.isHost) {
             NetworkController.broadcastState();
         }
+        // Rita om spelplanen så att det vinnande draget syns bakom vinnarrutan.
+        this.updateUI();
         this.showWinnerModal();
     },
 
@@ -295,12 +303,13 @@ const GameController = {
         if (SessionModel.gameType === 'online') {
             let msgPayload = { type: 'PLAYER_LEFT_GAME', playerName: myName, playerId: SessionModel.myPlayerId };
             if (SessionModel.isHost) {
-                SessionModel.connections.forEach(c => c.send({ type: 'HOST_LEFT' }));
-                SetupController.showMainMenu();
+                SessionModel.connections.forEach(c => {
+                    try { c.send({ type: 'HOST_LEFT' }); } catch(e){}
+                });
             } else if (SessionModel.hostConnection) {
-                SessionModel.hostConnection.send(msgPayload);
-                SetupController.showMainMenu();
+                try { SessionModel.hostConnection.send(msgPayload); } catch(e){}
             }
+            SetupController.returnToMainMenu();
         } else {
             SetupController.openSetup();
         }
@@ -315,7 +324,8 @@ const GameController = {
 
         let livingPlayers = GameModel.getLivingPlayers();
 
-        if (GameModel.state.numPlayers === 2 && livingPlayers.length === 1 && !GameModel.state.gameOver) {
+        // Oavsett hur många som började vinner den sista spelaren som är kvar.
+        if (livingPlayers.length === 1 && !GameModel.state.gameOver) {
             let winner = livingPlayers[0];
             this.endGameWithWinner(winner.name, `🏆 Du vann för du är ensam kvar i spelet!`);
             return;

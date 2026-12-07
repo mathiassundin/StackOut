@@ -21,7 +21,8 @@ const ChatController = {
         let senderColor = '#38bdf8';
 
         if (SessionModel.gameType === 'online') {
-            let myObj = SessionModel.connectedPlayersList.find(p => p.id === SessionModel.myPlayerId);
+            // Slå upp sig själv via peer-id: lobby-id och spelplats behöver inte vara samma.
+            let myObj = SessionModel.findMe();
             if (myObj) {
                 senderName = myObj.name;
                 senderColor = myObj.color;

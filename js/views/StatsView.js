@@ -37,7 +37,7 @@ const StatsView = {
         rows.forEach(item => {
             let tr = document.createElement('tr');
             tr.innerHTML = `
-                <td style="font-weight:bold; color:#f8fafc;">${item.name}</td>
+                <td style="font-weight:bold; color:#f8fafc;">${ViewUtils.escapeHTML(item.name)}</td>
                 <td>${item.matches}</td>
                 <td style="color:#4ade80;">${item.wins}</td>
                 <td style="color:#f87171;">${item.losses}</td>

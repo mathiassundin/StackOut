@@ -3,7 +3,8 @@
  * och de första stegen för online-spel.
  */
 const SetupController = {
-    openSetup() {
+    /* Visar startmenyns modal och döljer allt som hör till ett spel. */
+    showSetupModal() {
         GameController.stopBlitzTimer();
         SessionModel.hasLeftGame = false;
         GameView.hideWinnerModal();
@@ -12,6 +13,16 @@ const SetupController = {
         GameView.setMenuButtonVisible(false);
         GameView.setLeaveButtonVisible(false);
         GameView.hideGameChat();
+    },
+
+    /* Lämna rummet/spelet och visa huvudmenyn (även om man befann sig mitt i ett spel). */
+    returnToMainMenu() {
+        this.showSetupModal();
+        this.showMainMenu();
+    },
+
+    openSetup() {
+        this.showSetupModal();
 
         const urlParams = new URLSearchParams(window.location.search);
         const roomParam = urlParams.get('room');
@@ -51,6 +62,7 @@ const SetupController = {
 
         SetupView.showMainMenuView();
         SetupView.setJoinButton("Gå med i rum", () => this.handleOnlineAction('join'));
+        ChatView.clear();
 
         NetworkController.disconnect();
     },

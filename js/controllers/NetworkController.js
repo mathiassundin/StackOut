@@ -1,10 +1,23 @@
 /*
  * CONTROLLER – Online multiplayer via PeerJS: skapa/ansluta rum, lobby,
  * meddelanden mellan värd och gäster samt start av onlinespel.
+ *
+ * Värden (host) fungerar som server: all spellogik körs hos värden och
+ * gästerna får det aktuella spelläget skickat till sig.
  */
 const NetworkController = {
+    // Hur länge en gäst väntar på svar från värden innan försöket avbryts.
+    JOIN_TIMEOUT_MS: 20000,
+    // Väntetid innan värden försöker återansluta till PeerJS-servern.
+    RECONNECT_DELAY_MS: 3000,
 
-    /* ---------- Rum ---------- */
+    // PeerJS-fel som betyder att kontakten med signalservern (PeerJS-servern) har tappats.
+    SERVER_ERROR_TYPES: ['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected'],
+
+    joinTimeout: null,
+    reconnectTimer: null,
+
+    /* ---------- Rum (värd) ---------- */
 
     /* VÄRDEN: Skapar rum med standard PeerJS (direkt P2P) */
     createOnlineRoom() {
@@ -17,11 +30,24 @@ const NetworkController = {
         try {
             if (S.peer && !S.peer.destroyed) S.peer.destroy();
 
-            S.peer = new Peer(shortRoomId);
+            const peer = new Peer(shortRoomId);
+            S.peer = peer;
+            let roomOpened = false;
 
-            S.peer.on('open', (id) => {
+            peer.on('open', (id) => {
+                if (S.peer !== peer) return;
+
+                // 'open' kommer igen när värden har återanslutit till PeerJS-servern.
+                // Rummet och alla anslutningar finns kvar, så inget ska nollställas.
+                if (roomOpened) {
+                    SetupView.setStatus("");
+                    return;
+                }
+                roomOpened = true;
+
                 S.isHost = true;
                 S.myPlayerId = 0;
+                S.myPeerId = id;
                 S.currentRoomId = id;
                 S.connectedPlayersList = [{ id: 0, name: nick, isHost: true, isReady: true, peerId: id, color: Config.PLAYER_COLORS[0] }];
 
@@ -34,18 +60,37 @@ const NetworkController = {
                 SetupView.setStatus("");
             });
 
-            S.peer.on('connection', (conn) => {
+            peer.on('connection', (conn) => {
+                if (S.peer !== peer) return;
                 // Registrera lyssnaren DIREKT på anslutningsobjektet för att inte missa paket
                 conn.on('data', (data) => this.handleIncomingData(data, conn));
-
                 conn.on('close', () => this.handleGuestDisconnected(conn));
             });
 
-            S.peer.on('error', (err) => {
-                if (err.type === 'unavailable-id') {
-                    this.createOnlineRoom();
-                } else {
-                    SetupView.setStatus("Fel vid skapande av rum: " + err.type);
+            // Kontakten med PeerJS-servern tappades (t.ex. Wi-Fi-avbrott, datorn sov eller fliken låg
+            // länge i bakgrunden). Befintliga spelare är fortfarande anslutna, men nya gäster kan inte
+            // hitta rummet förrän värden har återanslutit, så vi återansluter automatiskt.
+            peer.on('disconnected', () => {
+                if (S.peer === peer && roomOpened) this.scheduleReconnect(peer);
+            });
+
+            peer.on('error', (err) => {
+                if (S.peer !== peer) return;
+
+                if (!roomOpened) {
+                    if (err.type === 'unavailable-id') {
+                        this.createOnlineRoom();
+                    } else {
+                        SetupView.setStatus("Fel vid skapande av rum: " + err.type);
+                    }
+                    return;
+                }
+
+                // Rummet finns redan. 'unavailable-id' här betyder att servern ännu inte har släppt
+                // vår gamla anslutning; då försöker vi igen i stället för att skapa ett nytt rum.
+                if (err.type === 'unavailable-id' || this.SERVER_ERROR_TYPES.includes(err.type)) {
+                    SetupView.setStatus("Tappade kontakten med servern – återansluter...");
+                    this.scheduleReconnect(peer);
                 }
             });
         } catch (e) {
@@ -53,31 +98,48 @@ const NetworkController = {
         }
     },
 
+    scheduleReconnect(peer) {
+        if (this.reconnectTimer) return;
+        this.reconnectTimer = setTimeout(() => {
+            this.reconnectTimer = null;
+            if (SessionModel.peer !== peer || peer.destroyed || !peer.disconnected) return;
+            try {
+                peer.reconnect();
+            } catch (e) {
+                this.scheduleReconnect(peer);
+            }
+        }, this.RECONNECT_DELAY_MS);
+    },
+
+    /* Värd: tar bort en spelare ur ett pågående spel. Returnerar true om spelaren var med i spelet. */
+    removePlayerFromGame(playerName) {
+        if (!GameController.isGameActive()) return false;
+        const players = GameModel.state.players;
+        let targetPl = players.find(pl => pl.name === playerName);
+        if (!targetPl) return false;
+        if (!targetPl.isLeft) {
+            GameController.handlePlayerLeft(playerName, players.indexOf(targetPl));
+        }
+        return true;
+    },
+
     handleGuestDisconnected(conn) {
         const S = SessionModel;
-        let leftPlayer = S.connectedPlayersList.find(p => p.peerId === conn.peer);
+        // Spelaren identifieras via anslutningen (inte peer-id): samma gäst kan ha haft flera
+        // anslutningar, t.ex. efter "namnet är upptaget", och då ska bara rätt spelare tas bort.
+        let leftPlayer = S.findPlayerByConnection(conn);
         S.connections = S.connections.filter(c => c !== conn);
-        S.connectedPlayersList = S.connectedPlayersList.filter(p => p.peerId !== conn.peer);
+        S.connectedPlayersList = S.connectedPlayersList.filter(p => p !== leftPlayer);
 
         if (leftPlayer) {
             this.broadcastLobby();
-            const gameState = GameModel.state;
-            if (gameState.players && gameState.players.length > 0 && !gameState.gameOver) {
-                let targetPl = gameState.players.find(pl => pl.name === leftPlayer.name);
-                if (targetPl && !targetPl.isLeft) {
-                    let targetIdx = gameState.players.indexOf(targetPl);
-                    GameController.handlePlayerLeft(leftPlayer.name, targetIdx);
-                    S.connections.forEach(c => c.send({
-                        type: 'PLAYER_LEFT_GAME',
-                        playerName: leftPlayer.name,
-                        playerId: targetIdx
-                    }));
-                }
-            } else {
+            if (!this.removePlayerFromGame(leftPlayer.name)) {
                 this.broadcastSystemMessage(`${leftPlayer.name} har lämnat lobbyn.`);
             }
         }
     },
+
+    /* ---------- Rum (gäst) ---------- */
 
     /* GÄSTEN: Ansluter rent med peer.connect(roomId) */
     connectToRoom() {
@@ -94,61 +156,156 @@ const NetworkController = {
             return;
         }
 
+        // Ett försök pågår redan (t.ex. dubbelklick). Ett andra försök skulle stänga det första
+        // och kunde göra att värden kastade ut gästen.
+        if (S.pendingJoin) return;
+
         SetupView.setStatus("Ansluter...");
 
         if (S.hostConnection) {
-            try { S.hostConnection.close(); } catch(e){}
+            const oldConn = S.hostConnection;
             S.hostConnection = null;
+            try { oldConn.close(); } catch(e){}
         }
 
         try {
-            if (!S.peer || S.peer.destroyed) {
+            // En peer som har tappat kontakten med servern kan inte skapa nya anslutningar.
+            if (!S.peer || S.peer.destroyed || S.peer.disconnected) {
+                if (S.peer && !S.peer.destroyed) {
+                    try { S.peer.destroy(); } catch(e){}
+                }
                 S.peer = new Peer();
+                this.attachGuestPeerHandlers(S.peer);
             }
+            const peer = S.peer;
+
+            S.pendingJoin = true;
+            clearTimeout(this.joinTimeout);
+            this.joinTimeout = setTimeout(() => {
+                if (S.pendingJoin) {
+                    this.failJoin("Fick inget svar från värden. Kontrollera rumskoden och försök igen.");
+                }
+            }, this.JOIN_TIMEOUT_MS);
 
             let executeConnect = () => {
-                // Ren anslutning precis som tidigare versioner
-                let conn = S.peer.connect(roomId);
+                if (S.peer !== peer || !S.pendingJoin) return;
+
+                // reliable: true ger en ordnad datakanal. Standard i PeerJS är oordnad, och då kan
+                // ett äldre spelläge komma fram efter ett nyare så att spelet verkar hänga sig.
+                let conn = peer.connect(roomId, { reliable: true });
+                if (!conn) {
+                    this.failJoin("Kunde inte ansluta till rummet.");
+                    return;
+                }
                 S.isHost = false;
                 S.isMyReadyStatus = false;
                 S.hostConnection = conn;
                 S.currentRoomId = roomId;
+                S.myPeerId = peer.id;
 
-                // Registrera datalyssnaren omedelbart
-                conn.on('data', (data) => this.handleIncomingData(data, conn));
+                // Registrera datalyssnaren omedelbart. Data från en gammal anslutning ignoreras.
+                conn.on('data', (data) => {
+                    if (conn === S.hostConnection) this.handleIncomingData(data, conn);
+                });
 
                 conn.on('open', () => {
+                    if (conn !== S.hostConnection) return;
                     S.connections = [conn];
-                    conn.send({ type: 'JOIN_LOBBY', name: nick, peerId: S.peer.id });
+                    conn.send({ type: 'JOIN_LOBBY', name: nick, peerId: S.myPeerId });
                 });
 
                 conn.on('error', (err) => {
-                    SetupView.setStatus("Kunde inte ansluta till rummet.");
+                    if (conn !== S.hostConnection) return;
+                    if (S.pendingJoin) {
+                        this.failJoin("Kunde inte ansluta till rummet.");
+                    } else {
+                        SetupView.setStatus("Kunde inte ansluta till rummet.");
+                    }
                 });
 
                 conn.on('close', () => {
-                    if (!S.hasLeftGame && SetupView.isLobbyVisible()) {
-                        SetupView.setStatus("Värden (host) har lämnat rummet.");
-                        setTimeout(() => SetupController.showMainMenu(), 1500);
-                    }
+                    if (conn !== S.hostConnection) return;
+                    this.handleHostConnectionLost();
                 });
             };
 
-            if (S.peer.id) {
+            if (peer.open) {
                 executeConnect();
             } else {
-                S.peer.on('open', () => executeConnect());
+                peer.once('open', () => executeConnect());
             }
         } catch (e) {
-            SetupView.setStatus("Kunde inte ansluta till rummet.");
+            this.failJoin("Kunde inte ansluta till rummet.");
         }
+    },
+
+    attachGuestPeerHandlers(peer) {
+        // Fel som "rummet finns inte" skickas av PeerJS på Peer-objektet, inte på anslutningen.
+        peer.on('error', (err) => {
+            if (SessionModel.peer !== peer || !SessionModel.pendingJoin) return;
+            let msg;
+            if (err.type === 'peer-unavailable') {
+                msg = "Rummet hittades inte. Kontrollera rumskoden och att värden fortfarande har rummet öppet.";
+            } else if (this.SERVER_ERROR_TYPES.includes(err.type)) {
+                msg = "Ingen kontakt med anslutningsservern. Kontrollera nätverket och försök igen.";
+            } else {
+                msg = "Kunde inte ansluta till rummet: " + err.type;
+            }
+            this.failJoin(msg);
+        });
+    },
+
+    /* Gäst: avbryt ett anslutningsförsök så att man kan försöka igen. */
+    failJoin(message) {
+        const S = SessionModel;
+        S.pendingJoin = false;
+        clearTimeout(this.joinTimeout);
+        this.joinTimeout = null;
+        const conn = S.hostConnection;
+        S.hostConnection = null;
+        S.connections = [];
+        if (conn) {
+            try { conn.close(); } catch(e){}
+        }
+        SetupView.setStatus(message);
+    },
+
+    joinSucceeded() {
+        SessionModel.pendingJoin = false;
+        clearTimeout(this.joinTimeout);
+        this.joinTimeout = null;
+    },
+
+    /* Gäst: anslutningen till värden stängdes (värden stängde fliken, nätverket bröts osv.). */
+    handleHostConnectionLost() {
+        const S = SessionModel;
+        if (S.pendingJoin) {
+            this.failJoin("Kunde inte ansluta till rummet.");
+            return;
+        }
+        S.hostConnection = null;
+        if (S.hasLeftGame) return;
+
+        GameController.stopBlitzTimer();
+        SetupView.setStatus("Värden (host) har lämnat rummet.");
+        if (!SetupView.isModalVisible()) {
+            GameView.showToast("Anslutningen till värden bröts.");
+        }
+        setTimeout(() => SetupController.returnToMainMenu(), 1500);
     },
 
     disconnect() {
         const S = SessionModel;
+        S.pendingJoin = false;
+        clearTimeout(this.joinTimeout);
+        this.joinTimeout = null;
+        clearTimeout(this.reconnectTimer);
+        this.reconnectTimer = null;
+
         if (S.hostConnection) {
-            try { S.hostConnection.close(); } catch(e){}
+            const conn = S.hostConnection;
             S.hostConnection = null;
+            try { conn.close(); } catch(e){}
         }
 
         if (S.peer) {
@@ -158,6 +315,8 @@ const NetworkController = {
         S.connections = [];
         S.connectedPlayersList = [];
         S.currentRoomId = '';
+        S.isHost = false;
+        S.myPeerId = null;
     },
 
     /* ---------- Lobby ---------- */
@@ -189,7 +348,7 @@ const NetworkController = {
 
         SetupView.setReadyButtonWaiting();
 
-        this.sendToHost({ type: 'PLAYER_READY_STATUS', peerId: SessionModel.peer.id, isReady: true });
+        this.sendToHost({ type: 'PLAYER_READY_STATUS', peerId: SessionModel.myPeerId, isReady: true });
     },
 
     copyRoomCode() {
@@ -200,7 +359,9 @@ const NetworkController = {
 
     copyRoomLink() {
         let roomCode = SetupView.getRoomCode();
-        let fullUrl = window.location.origin + window.location.pathname + '?room=' + roomCode;
+        // location.origin är "null" när sidan öppnas som fil, så bygg länken från hela adressen.
+        let baseUrl = window.location.href.split(/[?#]/)[0];
+        let fullUrl = baseUrl + '?room=' + roomCode;
         navigator.clipboard.writeText(fullUrl);
         SetupView.flashNotice('copy-link-notice');
     },
@@ -251,7 +412,9 @@ const NetworkController = {
         if (SessionModel.gameType === 'online' && SessionModel.isHost) {
             SessionModel.resetGuestsReady();
             this.broadcastLobby();
-            SessionModel.connections.forEach(c => c.send({ type: 'RETURN_TO_LOBBY' }));
+            SessionModel.connections.forEach(c => {
+                try { c.send({ type: 'RETURN_TO_LOBBY' }); } catch(e){}
+            });
             this.returnToLobbyLocal();
         } else if (SessionModel.gameType === 'online') {
             this.returnToLobbyLocal();
@@ -314,7 +477,8 @@ const NetworkController = {
 
         GameModel.createOnlinePlayers(S.connectedPlayersList);
 
-        StatsModel.initOnlinePlayers(S.connectedPlayersList.map(p => p.name));
+        // Rumsstatistiken ska ackumuleras mellan matcherna, så befintliga siffror behålls.
+        S.connectedPlayersList.forEach(p => StatsModel.ensurePlayer(p.name));
 
         GameModel.dealStock(stockSize);
 
@@ -348,21 +512,29 @@ const NetworkController = {
         const S = SessionModel;
 
         if (data.type === 'NAME_TAKEN') {
-            SetupView.setStatus(`Namnet "${data.name}" är upptaget. Ändra namn och försök igen.`);
+            this.failJoin(`Namnet "${data.name}" är upptaget. Ändra namn och försök igen.`);
             SetupView.showOnlineStep1();
         } else if (data.type === 'JOIN_ACCEPTED') {
+            this.joinSucceeded();
             SetupView.setStatus("");
             SetupView.showGuestLobby(S.currentRoomId);
         } else if (data.type === 'HOST_LEFT') {
+            // Värden stänger rummet själv, så den kommande 'close'-händelsen ska inte hanteras igen.
+            S.hostConnection = null;
+            GameController.stopBlitzTimer();
             SetupView.setStatus("Värden (host) har stängt rummet.");
-            setTimeout(() => SetupController.showMainMenu(), 1500);
+            if (!SetupView.isModalVisible()) {
+                GameView.showToast("Värden har lämnat spelet.");
+            }
+            setTimeout(() => SetupController.returnToMainMenu(), 1500);
         } else if (data.type === 'ROOM_FULL') {
-            SetupView.setStatus("Rummet är fullt (max 8 spelare)!");
-            setTimeout(() => SetupController.showMainMenu(), 1500);
+            this.failJoin("Rummet är fullt (max 8 spelare)!");
+            setTimeout(() => SetupController.returnToMainMenu(), 1500);
         } else if (data.type === 'JOIN_LOBBY' && S.isHost) {
             this.handleJoinLobby(data, conn);
         } else if (data.type === 'PLAYER_READY_STATUS' && S.isHost) {
-            let target = S.connectedPlayersList.find(p => p.peerId === data.peerId);
+            // Bara gästen själv kan ändra sin status: slå upp via anslutningen.
+            let target = S.findPlayerByConnection(conn);
             if (target) {
                 target.isReady = data.isReady;
                 this.broadcastLobby();
@@ -375,32 +547,35 @@ const NetworkController = {
             S.connectedPlayersList = data.players;
             S.connectedPlayersList.forEach(p => StatsModel.ensurePlayer(p.name));
 
-            let currentNick = SetupView.getNickname() || 'Spelare';
-            let myObj = S.connectedPlayersList.find(p => p.name.toLowerCase() === currentNick.toLowerCase() && p.peerId === S.peer.id);
-            if (!myObj) {
-                myObj = S.connectedPlayersList.find(p => p.peerId === S.peer.id);
-            }
-            if (myObj) {
-                S.myPlayerId = myObj.id;
+            // Under ett pågående spel är myPlayerId spelplatsen (satt vid GAME_START) och får inte
+            // skrivas över av lobby-id, annars styr man plötsligt en annan spelare.
+            if (!GameController.isGameActive()) {
+                let myObj = S.findMe();
+                if (myObj) {
+                    S.myPlayerId = myObj.id;
+                }
             }
             this.updateLobbyUI();
         } else if (data.type === 'SYNC_STATS') {
             StatsModel.setSynced(data.stats, data.chronological);
         } else if (data.type === 'SYSTEM_MESSAGE') {
             ChatController.appendChatMessage("System", data.text, true, '#38bdf8', data.time || ChatModel.getTimestamp());
-        } else if (data.type === 'PLAYER_LEFT_GAME') {
-            if (!S.isHost) {
-                GameController.handlePlayerLeft(data.playerName, data.playerId);
-            }
+        } else if (data.type === 'PLAYER_LEFT_GAME' && S.isHost) {
+            // En gäst klickade "Lämna": ta bort den direkt i stället för att vänta på att anslutningen stängs.
+            let leaver = S.findPlayerByConnection(conn);
+            if (leaver) this.removePlayerFromGame(leaver.name);
         } else if (data.type === 'RETURN_TO_LOBBY') {
             this.returnToLobbyLocal();
         } else if (data.type === 'GAME_START') {
             this.handleGameStart(data);
         } else if (data.type === 'GAME_STATE_UPDATE') {
+            const prev = GameModel.state;
+            const turnChanged = prev.turnIndex !== data.gameState.turnIndex || prev.currentRound !== data.gameState.currentRound;
             GameModel.setState(data.gameState);
             if (GameModel.state.gameOver) {
                 GameController.showWinnerModal();
-            } else {
+            } else if (turnChanged || !GameController.blitzTimerInterval) {
+                // Blitz-klockan startas bara om när turen byts, precis som hos värden.
                 GameController.startBlitzTimerIfNeeded();
             }
             GameController.updateUI();
@@ -430,6 +605,10 @@ const NetworkController = {
 
     handleJoinLobby(data, conn) {
         const S = SessionModel;
+
+        // Samma anslutning har redan gått med.
+        if (S.findPlayerByConnection(conn)) return;
+
         let lowerName = data.name.trim().toLowerCase();
         let nameExists = S.connectedPlayersList.some(p => p.name.trim().toLowerCase() === lowerName);
 
@@ -448,9 +627,17 @@ const NetworkController = {
         if (!S.connections.includes(conn)) {
             S.connections.push(conn);
         }
-        let newId = S.connectedPlayersList.length;
-        let assignedColor = Config.PLAYER_COLORS[newId % Config.PLAYER_COLORS.length];
-        S.connectedPlayersList.push({ id: newId, name: data.name, isHost: false, isReady: false, peerId: data.peerId, color: assignedColor });
+        let newId = S.nextLobbyId();
+        let assignedColor = S.nextFreeColor(newId);
+        S.connectedPlayersList.push({
+            id: newId,
+            name: data.name,
+            isHost: false,
+            isReady: false,
+            peerId: data.peerId,
+            connectionId: conn.connectionId,
+            color: assignedColor
+        });
 
         StatsModel.ensurePlayer(data.name);
 

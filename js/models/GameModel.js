@@ -79,6 +79,7 @@ const GameModel = {
         s.currentRound = 1;
         s.turnIndex = 0;
         s.selectedCard = null;
+        delete s.customWinMsg;
     },
 
     createSinglePlayers(botNames) {
@@ -112,6 +113,10 @@ const GameModel = {
         while (p.hand.length < 5) {
             if (this.state.deck.length === 0) {
                 if (this.state.recycleDeck.length > 0) {
+                    // Jokrar som legat i en mitthög ska inte längre visa sitt gamla värde.
+                    this.state.recycleDeck.forEach(card => {
+                        if (card && card.type === 'joker') delete card.använtVarde;
+                    });
                     this.state.deck = this.shuffleDeck([...this.state.recycleDeck]);
                     this.state.recycleDeck = [];
                     this.emit('message', "Draghögen var tom! De kasserade korten blandades om.");
@@ -166,14 +171,8 @@ const GameModel = {
             if (cardToPlay.type === 'joker') cardToPlay.använtVarde = targetVal;
 
             if (source === 'hand') p.hand.splice(index, 1);
-            else if (source === 'stock') {
-                p.stock.pop();
-                if (p.stock.length === 0) {
-                    return { success: true, winnerName: p.name };
-                }
-            } else if (source === 'discard') {
-                p.discards[index].pop();
-            }
+            else if (source === 'stock') p.stock.pop();
+            else if (source === 'discard') p.discards[index].pop();
 
             centerPile.push(cardToPlay);
             this.latestMoveInfo = {
@@ -188,6 +187,10 @@ const GameModel = {
             if (targetVal === 12) {
                 this.state.recycleDeck.push(...centerPile);
                 this.state.centerPiles[centerIndex] = [];
+            }
+
+            if (source === 'stock' && p.stock.length === 0) {
+                return { success: true, winnerName: p.name };
             }
 
             if (p.hand.length === 0 && source === 'hand') {
@@ -306,6 +309,10 @@ const GameModel = {
                             this.state.recycleDeck.push(...mHog);
                             this.state.centerPiles[c] = [];
                         }
+                        // Samma regel som för människor: tom hand fylls på direkt.
+                        if (bot.hand.length === 0) {
+                            this.fillHand(pIdx);
+                        }
                         hasPlayed = true;
                         break;
                     }
@@ -345,7 +352,10 @@ const GameModel = {
             p.discards.forEach(hog => {
                 if (hog) this.state.recycleDeck.push(...hog);
             });
+            // Töm spelarens högar så att korten inte finns på två ställen.
             p.stock = [];
+            p.hand = [];
+            p.discards = [[], [], [], []];
         }
     },
 

@@ -9,13 +9,14 @@ const ChatModel = {
         return `${hh}:${mm}`;
     },
 
+    /*
+     * Returnerar texten om den är tillåten, annars null.
+     * Texten escapas inte här: vyn visar alltid chattext som ren text (textContent).
+     */
     validateAndCleanText(text) {
         if (/[<>]/g.test(text)) return null;
         const emojiRegex = /[\p{Emoji_Presentation}\p{Extended_Pictographic}☀-➿\u{1F300}-\u{1F5FF}\u{1F600}-\u{1F64F}\u{1F800}-\u{1F8FF}\u{1F900}-\u{1F9FF}\u{1FA00}-\u{1FA6F}\u{1FA70}-\u{1FAFF}\u{2638}-\u{263B}]/u;
         if (emojiRegex.test(text)) return null;
-
-        let div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
+        return text;
     }
 };

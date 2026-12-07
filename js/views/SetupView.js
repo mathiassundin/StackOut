@@ -50,6 +50,10 @@ const SetupView = {
         this.show('setup-modal', 'flex');
     },
 
+    isModalVisible() {
+        return this.el('setup-modal').style.display !== 'none';
+    },
+
     hideModal() {
         this.hide('setup-modal');
     },
@@ -174,6 +178,8 @@ const SetupView = {
         this.show('host-controls');
         this.hide('guest-controls-view');
         this.hide('ready-button-container');
+        // Kan vara dold om man tidigare varit gäst i ett annat rum.
+        this.el('start-online-game-btn').style.display = '';
     },
 
     showGuestLobby(roomId) {
@@ -232,7 +238,7 @@ const SetupView = {
                     ? '<span style="color:#4ade80; font-weight:bold;">✅ REDO</span>'
                     : '<span style="color:#f87171; font-weight:bold;">⏳ Inte redo</span>');
 
-            li.innerHTML = `<span style="color: ${p.color}; font-weight: bold;">${p.name}</span>${statusText}`;
+            li.innerHTML = `<span style="color: ${ViewUtils.escapeHTML(p.color)}; font-weight: bold;">${ViewUtils.escapeHTML(p.name)}</span>${statusText}`;
             list.appendChild(li);
         });
     },
