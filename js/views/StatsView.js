@@ -15,6 +15,15 @@ const StatsView = {
         });
     },
 
+    /* Rumsstatistik (online) eller sparad statistik på den här enheten (single player). */
+    setContext(isLocal) {
+        this.el('stats-title').textContent = isLocal ? '📊 Din statistik' : '📊 Rumsstatistik';
+        this.el('stats-description').textContent = isLocal
+            ? 'Statistik från single player som har sparats på den här enheten:'
+            : 'Statistik för alla spelare som varit med i detta rum:';
+        this.el('stats-back-btn').textContent = isLocal ? 'Tillbaka 🏠' : 'Tillbaka till lobbyn 🏠';
+    },
+
     show() {
         this.el('stats-modal').style.display = 'flex';
     },

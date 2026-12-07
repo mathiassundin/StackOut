@@ -6,6 +6,10 @@ const SetupController = {
     /* Visar startmenyns modal och döljer allt som hör till ett spel. */
     showSetupModal() {
         GameController.stopBlitzTimer();
+        GameController.cancelPendingBotTurn();
+        AnimationView.cancelAll();
+        DragView.cancel();
+        GameView.setConnectionNotice(null);
         SessionModel.hasLeftGame = false;
         GameView.hideWinnerModal();
         StatsView.hide();
@@ -26,6 +30,14 @@ const SetupController = {
 
         const urlParams = new URLSearchParams(window.location.search);
         const roomParam = urlParams.get('room');
+
+        // Sidan laddades om mitt i ett onlinespel (vanligt på mobilen): ta tillbaka platsen.
+        const savedSeat = SessionModel.loadSavedSeat(NetworkController.REJOIN_GRACE_MS);
+        if (savedSeat && (!roomParam || roomParam.toUpperCase() === savedSeat.room)) {
+            NetworkController.resumeSavedSeat(savedSeat);
+            return;
+        }
+
         if (roomParam) {
             this.showOnlineSetup();
             SetupView.showOnlineStep1();

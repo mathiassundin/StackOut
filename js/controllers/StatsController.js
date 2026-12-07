@@ -14,6 +14,15 @@ const StatsController = {
     },
 
     openStatsModal() {
+        StatsView.setContext(false);
+        this.updateStatsTable();
+        StatsView.show();
+    },
+
+    /* Single player: sparad statistik på den här enheten. */
+    openLocalStats() {
+        StatsModel.loadLocalOverview();
+        StatsView.setContext(true);
         this.updateStatsTable();
         StatsView.show();
     },

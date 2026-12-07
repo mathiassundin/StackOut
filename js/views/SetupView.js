@@ -40,6 +40,13 @@ const SetupView = {
         this.el('online-stock-size').onchange = () => handlers.onChangeOnlineLobby();
 
         action('open-stats').onclick = () => handlers.onOpenStats();
+        action('open-local-stats').onclick = () => handlers.onOpenLocalStats();
+        this.el('add-bot-btn').onclick = () => handlers.onAddBot();
+        // Ta bort-knapparna för botar skapas om varje gång listan ritas, så klicket fångas på listan.
+        this.el('connected-players-list').onclick = (event) => {
+            const btn = event.target.closest('[data-remove-bot]');
+            if (btn) handlers.onRemoveBot(parseInt(btn.dataset.removeBot, 10));
+        };
         this.el('toggle-ready-btn').onclick = () => handlers.onToggleReady();
         this.el('start-online-game-btn').onclick = () => handlers.onStartOnlineGame();
     },
@@ -66,6 +73,10 @@ const SetupView = {
 
     getRoomIdInput() {
         return this.el('online-room-id').value.trim().toUpperCase();
+    },
+
+    setNickname(value) {
+        this.el('online-nickname').value = value;
     },
 
     setRoomIdInput(value) {
@@ -226,21 +237,35 @@ const SetupView = {
         this.el('guest-view-stock').textContent = stockText;
     },
 
-    renderPlayerList(players) {
+    renderPlayerList(players, isHost) {
         let list = this.el('connected-players-list');
         list.innerHTML = '';
 
         players.forEach((p) => {
             let li = document.createElement('li');
-            let statusText = p.isHost
-                ? '<span style="color:#f59e0b; font-weight:bold;">👑 Värd</span>'
-                : (p.isReady
-                    ? '<span style="color:#4ade80; font-weight:bold;">✅ REDO</span>'
-                    : '<span style="color:#f87171; font-weight:bold;">⏳ Inte redo</span>');
+            let statusText;
+            if (p.isHost) {
+                statusText = '<span style="color:#f59e0b; font-weight:bold;">👑 Värd</span>';
+            } else if (p.isBot) {
+                statusText = '<span style="color:#94a3b8; font-weight:bold;">🤖 Bot</span>';
+                if (isHost) {
+                    statusText += ` <button class="lobby-remove-btn" data-remove-bot="${p.id}" title="Ta bort boten" aria-label="Ta bort ${ViewUtils.escapeHTML(p.name)}">✕</button>`;
+                }
+            } else if (p.disconnected) {
+                statusText = '<span style="color:#94a3b8; font-weight:bold;">📵 Frånkopplad</span>';
+            } else if (p.isReady) {
+                statusText = '<span style="color:#4ade80; font-weight:bold;">✅ REDO</span>';
+            } else {
+                statusText = '<span style="color:#f87171; font-weight:bold;">⏳ Inte redo</span>';
+            }
 
-            li.innerHTML = `<span style="color: ${ViewUtils.escapeHTML(p.color)}; font-weight: bold;">${ViewUtils.escapeHTML(p.name)}</span>${statusText}`;
+            li.innerHTML = `<span style="color: ${ViewUtils.escapeHTML(p.color)}; font-weight: bold;">${ViewUtils.escapeHTML(p.name)}</span><span>${statusText}</span>`;
             list.appendChild(li);
         });
+    },
+
+    setAddBotEnabled(enabled) {
+        this.el('add-bot-btn').disabled = !enabled;
     },
 
     setPlayerCountTitle(count) {

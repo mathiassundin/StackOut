@@ -26,6 +26,7 @@
                         <li>När en mitthög når 12 kasseras den automatiskt.</li>
                         <li><strong>Jokrar (J)</strong> kan ersätta vilket nummer som helst.</li>
                         <li>Turen avslutas genom att klicka på ett kort i din hand och sedan välja en av dina 4 egna slänghögar.</li>
+                        <li>Du kan också <strong>dra</strong> ett kort och släppa det på en hög. Högar där kortet får läggas lyser upp.</li>
                     </ul>
                 </div>
             </details>
@@ -65,6 +66,7 @@
                     <option value="8_cards">2 Spelare (8 kort i starthögen)</option>
                     <option value="debug">🛠️ Debug-läge (2 kort i starthögen)</option>
                 </select>
+                <button class="btn" style="width: 100%; background: #475569; font-size: 0.9rem;" data-action="open-local-stats">📊 Din statistik</button>
                 <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
                     <button class="btn" style="background: #334155; flex: 1;" data-action="main-menu">Tillbaka</button>
                     <button class="btn" style="flex: 2;" data-action="start-single-game">Starta Spel 🚀</button>
@@ -136,6 +138,8 @@
                             <option value="8">8 kort i starthögen</option>
                             <option value="debug">🛠️ Debug-läge (2 kort i starthögen)</option>
                         </select>
+
+                        <button id="add-bot-btn" class="btn" style="width: 100%; background: #475569; font-size: 0.9rem; margin-bottom: 0.75rem;">🤖 Lägg till bot</button>
                     </div>
 
                     <div id="guest-controls-view" class="guest-settings-box" style="display: none;">
@@ -179,10 +183,10 @@
     <div id="stats-modal" class="modal-overlay" style="display: none;">
         <div class="modal-card">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
-                <h2 style="margin: 0; font-size: 1.2rem;">📊 Rumsstatistik</h2>
+                <h2 id="stats-title" style="margin: 0; font-size: 1.2rem;">📊 Rumsstatistik</h2>
                 <button class="btn" style="background: #334155; padding: 0.2rem 0.6rem; font-size: 0.8rem; min-height: auto;" data-action="close-stats">✕</button>
             </div>
-            <p style="font-size: 0.8rem; color: #94a3b8; margin-bottom: 0.75rem; text-align: left;">Statistik för alla spelare som varit med i detta rum:</p>
+            <p id="stats-description" style="font-size: 0.8rem; color: #94a3b8; margin-bottom: 0.75rem; text-align: left;">Statistik för alla spelare som varit med i detta rum:</p>
             
             <div style="overflow-x: auto;">
                 <table class="stats-table">
@@ -202,7 +206,7 @@
             </div>
 
             <div style="margin-top: 1rem;">
-                <button class="btn" style="width: 100%; background: #2563eb;" data-action="close-stats">Tillbaka till lobbyn 🏠</button>
+                <button id="stats-back-btn" class="btn" style="width: 100%; background: #2563eb;" data-action="close-stats">Tillbaka till lobbyn 🏠</button>
             </div>
         </div>
     </div>
@@ -225,6 +229,7 @@
     </header>
 
     <main class="game-container">
+        <div id="connection-notice" class="connection-notice" role="alert" style="display: none;"></div>
         <div id="turn-banner-box" class="turn-banner-box" role="status">Välkommen! Välj spelläge i menyn.</div>
 
         <section class="section-card">
@@ -239,11 +244,16 @@
                 <span id="deck-count">Draghög: 162</span>
                 <span id="recycle-count" style="color: #94a3b8;">Kasserade: 0</span>
                 <div style="display:flex; gap:0.4rem;">
+                    <button id="sound-toggle-btn" class="btn" style="padding: 0.2rem 0.6rem; min-height: 32px; font-size: 0.9rem; background: #334155;" title="Ljud på – klicka för att stänga av" aria-label="Ljud på – klicka för att stänga av">🔊</button>
                     <button id="leave-game-btn" class="btn" style="padding: 0.2rem 0.6rem; min-height: 32px; font-size: 0.8rem; background: #b91c1c; display: none;">Lämna</button>
                     <button id="in-game-menu-btn" class="btn" style="padding: 0.2rem 0.6rem; min-height: 32px; font-size: 0.8rem; display: none;">Meny</button>
                 </div>
             </div>
             <div class="center-piles" id="center-piles-container"></div>
+            <div class="move-log">
+                <div class="move-log-title">Senaste drag</div>
+                <ol id="move-log-list" class="move-log-list"></ol>
+            </div>
         </section>
 
         <section id="local-player-section" class="section-card">
@@ -257,7 +267,7 @@
                     <h3>Min spelhög</h3>
                     <div style="display: flex; gap: 1rem; align-items: center;">
                         <div id="player-stock-top" class="card empty-slot">Inget</div>
-                        <div style="font-size: 0.75rem; color: #94a3b8;">Klicka för att spela kortet från starthögen.</div>
+                        <div style="font-size: 0.75rem; color: #94a3b8;">Klicka eller dra för att spela kortet från starthögen.</div>
                     </div>
                 </div>
 
@@ -289,10 +299,14 @@
     <script src="js/models/SessionModel.js"></script>
     <script src="js/models/StatsModel.js"></script>
     <script src="js/models/ChatModel.js"></script>
+    <script src="js/models/PreferencesModel.js"></script>
 
     <!-- View -->
     <script src="js/views/ViewUtils.js"></script>
     <script src="js/views/CardRenderer.js"></script>
+    <script src="js/views/SoundView.js"></script>
+    <script src="js/views/AnimationView.js"></script>
+    <script src="js/views/DragView.js"></script>
     <script src="js/views/GameView.js"></script>
     <script src="js/views/SetupView.js"></script>
     <script src="js/views/StatsView.js"></script>

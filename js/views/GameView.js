@@ -1,9 +1,19 @@
 /*
  * VIEW – Spelbordet: statusbanner, toast, motståndare, mitthögar,
- * egen spelplan och vinnarmodalen.
+ * egen spelplan, draglogg och vinnarmodalen.
+ *
+ * Attribut som används av andra vyer:
+ *   data-slot         platsen för ett kort/en hög (AnimationView)
+ *   data-drag-source  kort som går att dra (DragView)
+ *   data-drop         högar man kan släppa kort på (DragView)
  */
 const GameView = {
     handlers: {},
+    // Vilka drag i loggen som redan har visats (för markeringar och animationer).
+    moveTrack: { gameId: null, seq: 0 },
+    // Hur många kort handen hade vid förra omritningen (för utdelningsanimationen).
+    handTrack: { gameId: null, player: null, size: 0 },
+    toastTimer: null,
 
     el(id) {
         return document.getElementById(id);
@@ -13,6 +23,7 @@ const GameView = {
         this.handlers = handlers;
         this.el('leave-game-btn').onclick = () => handlers.onLeaveGame();
         this.el('in-game-menu-btn').onclick = () => handlers.onOpenMenu();
+        this.el('sound-toggle-btn').onclick = () => handlers.onToggleSound();
         this.el('player-stock-top').onclick = () => handlers.onSelectCard('stock', 0);
         document.querySelector('[data-action="return-to-lobby-from-win"]').onclick = () => handlers.onReturnToLobbyFromWin();
     },
@@ -23,7 +34,8 @@ const GameView = {
         let el = this.el('toast-banner');
         el.textContent = text;
         el.classList.add('show');
-        setTimeout(() => el.classList.remove('show'), 1500);
+        clearTimeout(this.toastTimer);
+        this.toastTimer = setTimeout(() => el.classList.remove('show'), 1500);
     },
 
     setBannerText(text) {
@@ -33,12 +45,26 @@ const GameView = {
         }
     },
 
+    /* Visar/döljer meddelandet om att anslutningen till värden har brutits. */
+    setConnectionNotice(text) {
+        const el = this.el('connection-notice');
+        el.textContent = text || '';
+        el.style.display = text ? 'block' : 'none';
+    },
+
     setMenuButtonVisible(visible) {
         this.el('in-game-menu-btn').style.display = visible ? 'inline-block' : 'none';
     },
 
     setLeaveButtonVisible(visible) {
         this.el('leave-game-btn').style.display = visible ? 'inline-block' : 'none';
+    },
+
+    setSoundButton(on) {
+        const btn = this.el('sound-toggle-btn');
+        btn.textContent = on ? '🔊' : '🔇';
+        btn.title = on ? 'Ljud på – klicka för att stänga av' : 'Ljud av – klicka för att slå på';
+        btn.setAttribute('aria-label', btn.title);
     },
 
     showGameChat() {
@@ -77,28 +103,54 @@ const GameView = {
 
     /* ---------- Rendering av spelbordet ---------- */
 
+    /* Dragen som redan finns i loggen ska inte animeras (t.ex. efter återanslutning). */
+    resetMoveTracking(state) {
+        this.moveTrack = { gameId: state.gameId, seq: state.moveSeq || 0 };
+    },
+
+    /* Drag som har tillkommit sedan förra omritningen. */
+    takeNewMoves(state) {
+        const log = state.moveLog || [];
+        if (this.moveTrack.gameId !== state.gameId) {
+            this.moveTrack = { gameId: state.gameId, seq: 0 };
+        }
+        const fresh = log.filter(m => m.seq > this.moveTrack.seq);
+        this.moveTrack.seq = Math.max(this.moveTrack.seq, state.moveSeq || 0);
+        return fresh;
+    },
+
     /*
-     * vm = { state, myPlayerId, gameType, hasLeftGame, gameMode, blitzTimeRemaining, latestMoveInfo }
+     * vm = { state, myPlayerId, gameType, hasLeftGame, gameMode, blitzTimeRemaining, canAct, soundOn }
      */
     render(vm) {
-        const { state, myPlayerId, gameType, hasLeftGame, gameMode, blitzTimeRemaining, latestMoveInfo } = vm;
+        const { state, myPlayerId, hasLeftGame, gameMode, blitzTimeRemaining, canAct } = vm;
+
+        // Mät upp korten innan de ritas om, så att animationerna vet varifrån korten kommer.
+        AnimationView.cancelAll();
+        const before = AnimationView.captureRects();
+        const newMoves = this.takeNewMoves(state);
 
         this.el('round-display').textContent = 'Omgång: ' + state.currentRound;
         this.el('deck-count').textContent = 'Draghög: ' + state.deck.length;
         this.el('recycle-count').textContent = 'Kasserade: ' + state.recycleDeck.length;
 
         this.setMenuButtonVisible(state.gameOver);
-        this.setLeaveButtonVisible(gameType === 'online' && !state.gameOver && !hasLeftGame);
+        this.setLeaveButtonVisible(!state.gameOver && !hasLeftGame && state.players.length > 0);
+        this.setSoundButton(vm.soundOn);
 
         let user = state.players[myPlayerId] || { name: 'Du', stock: [], discards: [[],[],[],[]], hand: [] };
         this.el('local-player-name').textContent = 'Din Spelplan (' + user.name + ')';
 
         this.renderTurnBanner(state, myPlayerId, gameMode, blitzTimeRemaining);
-        this.renderOpponents(state, myPlayerId, latestMoveInfo);
-        this.renderCenterPiles(state, latestMoveInfo);
-        this.renderOwnStock(state, user);
-        this.renderOwnDiscards(state, user, myPlayerId, latestMoveInfo);
-        this.renderHand(state, user, myPlayerId, latestMoveInfo);
+        this.renderOpponents(state, myPlayerId);
+        this.renderCenterPiles(state);
+        this.renderOwnStock(state, user, myPlayerId, canAct);
+        this.renderOwnDiscards(state, user, myPlayerId, canAct);
+        this.renderHand(state, user, myPlayerId, canAct);
+        this.renderMoveLog(state, myPlayerId);
+
+        AnimationView.play(newMoves, before, myPlayerId);
+        DragView.refreshTargets();
     },
 
     renderTurnBanner(state, myPlayerId, gameMode, blitzTimeRemaining) {
@@ -124,7 +176,19 @@ const GameView = {
         }
     },
 
-    renderOpponents(state, myPlayerId, latestMoveInfo) {
+    historyChipsHTML(hog, fontSize, padding, maxWidth, marginTop) {
+        if (hog.length <= 1) return '';
+        let underlyingCards = [...hog].slice(0, hog.length - 1).reverse();
+        let html = `<div style="display: flex; gap: 2px; flex-wrap: wrap; justify-content: center; margin-top: ${marginTop}; max-width: ${maxWidth};">`;
+        underlyingCards.forEach(function(k) {
+            let cClass = CardRenderer.getCardClass(k);
+            let txt = CardRenderer.formatCardText(k);
+            html += `<span style="font-size: ${fontSize}; padding: ${padding}; border-radius: 3px; font-weight: bold; border: 1px solid rgba(255,255,255,0.2);" class="${cClass}">${txt}</span>`;
+        });
+        return html + '</div>';
+    },
+
+    renderOpponents(state, myPlayerId) {
         let oppContainer = this.el('opponents-container');
         oppContainer.innerHTML = '';
         for (let i = 0; i < state.players.length; i++) {
@@ -134,7 +198,7 @@ const GameView = {
 
             let isCurrent = state.turnIndex === i && !state.gameOver;
             let div = document.createElement('div');
-            div.className = 'opponent-card ' + (isCurrent ? 'active-turn' : '');
+            div.className = 'opponent-card ' + (isCurrent ? 'active-turn' : '') + (opp.isAway ? ' is-away' : '');
 
             let topStock = opp.stock.length > 0 ? opp.stock[opp.stock.length - 1] : null;
 
@@ -149,42 +213,35 @@ const GameView = {
             }
 
             let discardsHTML = '';
-            opp.discards.forEach(function(hog, dIdx) {
+            opp.discards.forEach((hog, dIdx) => {
                 let topCard = hog.length > 0 ? hog[hog.length - 1] : null;
-                let isTargeted = latestMoveInfo && latestMoveInfo.targetType === 'discard' && latestMoveInfo.player === i && latestMoveInfo.targetIdx === dIdx;
-
-                let historyChipsHTML = '';
-                if (hog.length > 1) {
-                    let underlyingCards = [...hog].slice(0, hog.length - 1).reverse();
-                    historyChipsHTML = '<div style="display: flex; gap: 2px; flex-wrap: wrap; justify-content: center; margin-top: 3px; max-width: 80px;">';
-                    underlyingCards.forEach(function(k) {
-                        let cClass = CardRenderer.getCardClass(k);
-                        let txt = CardRenderer.formatCardText(k);
-                        historyChipsHTML += `<span style="font-size: 0.6rem; padding: 1px 3px; border-radius: 3px; font-weight: bold; border: 1px solid rgba(255,255,255,0.2);" class="${cClass}">${txt}</span>`;
-                    });
-                    historyChipsHTML += '</div>';
-                }
-
                 discardsHTML += `
                     <div class="discard-wrapper">
-                        <div class="card mini-card ${CardRenderer.getCardClass(topCard)} ${isTargeted ? 'card-highlight-target' : ''}">
+                        <div class="card mini-card ${CardRenderer.getCardClass(topCard)}" data-slot="p${i}-discard-${dIdx}">
                             ${CardRenderer.renderCardHTML(topCard, 'Släng ' + (dIdx + 1))}
                         </div>
                         <div class="discard-stack-count">${hog.length} st</div>
-                        ${historyChipsHTML}
+                        ${this.historyChipsHTML(hog, '0.6rem', '1px 3px', '80px', '3px')}
                     </div>
                 `;
             });
 
+            let badge = '';
+            if (opp.isAway) {
+                badge = '<span class="away-badge">📵 FRÅNKOPPLAD</span>';
+            } else if (isCurrent) {
+                badge = '<span style="background: #f59e0b; color: #000; font-size:0.7rem; padding: 2px 6px; border-radius: 4px; font-weight: 800;">SPELAR NU ⭐</span>';
+            }
+
             div.innerHTML = `
                 <div style="font-weight:bold; font-size:0.9rem; margin-bottom:0.4rem; display: flex; justify-content: space-between; align-items: center;">
                     <span style="color: ${ViewUtils.escapeHTML(opp.color || '#f8fafc')};">${ViewUtils.escapeHTML(opp.name)}</span>
-                    ${isCurrent ? '<span style="background: #f59e0b; color: #000; font-size:0.7rem; padding: 2px 6px; border-radius: 4px; font-weight: 800;">SPELAR NU ⭐</span>' : ''}
+                    ${badge}
                 </div>
                 <div style="display:flex; gap:0.5rem; justify-content:space-between; align-items:flex-start; margin-bottom:0.4rem;">
                     <div style="display:flex; flex-direction:column; align-items:center;">
                         <div style="font-size:0.75rem; margin-bottom:2px; font-weight:bold; color:#38bdf8;">Kort kvar: ${opp.stock.length}</div>
-                        <div class="card mini-card ${CardRenderer.getCardClass(topStock)}">
+                        <div class="card mini-card ${CardRenderer.getCardClass(topStock)}" data-slot="p${i}-stock">
                             ${CardRenderer.renderCardHTML(topStock, 'Starthög')}
                         </div>
                     </div>
@@ -192,7 +249,7 @@ const GameView = {
                         ${discardsHTML}
                     </div>
                 </div>
-                <div style="background: rgba(15, 23, 42, 0.6); padding: 0.3rem; border-radius: 6px; border: 1px solid #1e293b; display: flex; align-items: center; gap: 0.3rem;">
+                <div data-slot="p${i}-hand" style="background: rgba(15, 23, 42, 0.6); padding: 0.3rem; border-radius: 6px; border: 1px solid #1e293b; display: flex; align-items: center; gap: 0.3rem;">
                     <span style="font-size: 0.7rem; color: #94a3b8; font-weight: bold; min-width: 42px;">Hand (${handCount}):</span>
                     <div style="display: flex; flex-wrap: wrap; gap: 2px;">
                         ${opponentHandBacksHTML || '<span style="font-size: 0.7rem; color: #64748b; font-style: italic;">Inga kort</span>'}
@@ -203,21 +260,22 @@ const GameView = {
         }
     },
 
-    renderCenterPiles(state, latestMoveInfo) {
+    renderCenterPiles(state) {
         let centerContainer = this.el('center-piles-container');
         centerContainer.innerHTML = '';
         state.centerPiles.forEach((hog, index) => {
             let topCard = hog.length > 0 ? hog[hog.length - 1] : null;
-            let isTargeted = latestMoveInfo && latestMoveInfo.targetType === 'center' && latestMoveInfo.targetIdx === index;
             let btn = document.createElement('button');
-            btn.className = `card ${topCard ? CardRenderer.getCardClass(topCard) : 'empty-slot'} ${isTargeted ? 'card-highlight-target' : ''}`;
+            btn.className = `card ${topCard ? CardRenderer.getCardClass(topCard) : 'empty-slot'}`;
+            btn.dataset.slot = `center-${index}`;
+            btn.dataset.drop = `center-${index}`;
             btn.onclick = () => this.handlers.onPlayToCenter(index);
             btn.innerHTML = topCard ? CardRenderer.renderCardHTML(topCard, 'Hög ' + (index + 1)) : '<span class="card-label">Hög ' + (index + 1) + '</span>';
             centerContainer.appendChild(btn);
         });
     },
 
-    renderOwnStock(state, user) {
+    renderOwnStock(state, user, myPlayerId, canAct) {
         this.el('player-stock-count').textContent = 'Kort kvar: ' + user.stock.length;
         let pStockTopEl = this.el('player-stock-top');
         let topUserStock = user.stock.length > 0 ? user.stock[user.stock.length - 1] : null;
@@ -225,54 +283,110 @@ const GameView = {
 
         pStockTopEl.className = `card ${CardRenderer.getCardClass(topUserStock)} ${isStockSelected ? 'selected' : ''}`;
         pStockTopEl.innerHTML = CardRenderer.renderCardHTML(topUserStock, 'Starthög');
+        pStockTopEl.dataset.slot = `p${myPlayerId}-stock`;
+        this.setDragSource(pStockTopEl, canAct && topUserStock ? 'stock-0' : null);
     },
 
-    renderOwnDiscards(state, user, myPlayerId, latestMoveInfo) {
+    renderOwnDiscards(state, user, myPlayerId, canAct) {
         let discardsContainer = this.el('player-discards-container');
         discardsContainer.innerHTML = '';
         user.discards.forEach((hog, index) => {
             let topCard = hog.length > 0 ? hog[hog.length - 1] : null;
             let isSel = state.selectedCard && state.selectedCard.source === 'discard' && state.selectedCard.index === index;
-            let isTargeted = latestMoveInfo && latestMoveInfo.targetType === 'discard' && latestMoveInfo.player === myPlayerId && latestMoveInfo.targetIdx === index;
-
-            let historyChipsHTML = '';
-            if (hog.length > 1) {
-                let underlyingCards = [...hog].slice(0, hog.length - 1).reverse();
-                historyChipsHTML = '<div style="display: flex; gap: 2px; flex-wrap: wrap; justify-content: center; margin-top: 4px; max-width: 75px;">';
-                underlyingCards.forEach(function(k) {
-                    let cClass = CardRenderer.getCardClass(k);
-                    let txt = CardRenderer.formatCardText(k);
-                    historyChipsHTML += `<span style="font-size: 0.65rem; padding: 1px 4px; border-radius: 3px; font-weight: bold; border: 1px solid rgba(255,255,255,0.2);" class="${cClass}">${txt}</span>`;
-                });
-                historyChipsHTML += '</div>';
-            }
 
             let wrap = document.createElement('div');
             wrap.className = 'discard-wrapper';
             wrap.innerHTML = `
-                <div class="card ${CardRenderer.getCardClass(topCard)} ${isSel ? 'selected' : ''} ${isTargeted ? 'card-highlight-target' : ''}">
+                <div class="card ${CardRenderer.getCardClass(topCard)} ${isSel ? 'selected' : ''}">
                     ${CardRenderer.renderCardHTML(topCard, 'Släng ' + (index + 1))}
                 </div>
                 <div class="discard-stack-count">${hog.length} kort</div>
-                ${historyChipsHTML}
+                ${this.historyChipsHTML(hog, '0.65rem', '1px 4px', '75px', '4px')}
             `;
-            wrap.firstElementChild.onclick = () => this.handlers.onOwnDiscard(index);
+            const cardEl = wrap.firstElementChild;
+            cardEl.dataset.slot = `p${myPlayerId}-discard-${index}`;
+            cardEl.dataset.drop = `discard-${index}`;
+            this.setDragSource(cardEl, canAct && topCard ? `discard-${index}` : null);
+            cardEl.onclick = () => this.handlers.onOwnDiscard(index);
             discardsContainer.appendChild(wrap);
         });
     },
 
-    renderHand(state, user, myPlayerId, latestMoveInfo) {
+    renderHand(state, user, myPlayerId, canAct) {
         let handContainer = this.el('player-hand-container');
+        handContainer.dataset.slot = `p${myPlayerId}-hand`;
         handContainer.innerHTML = '';
+
+        // Nya kort i handen (utdelning) glider in. Samma spel och spelare jämförs med förra gången.
+        const track = this.handTrack;
+        const sameHand = track.gameId === state.gameId && track.player === myPlayerId;
+        const firstNew = sameHand ? track.size : 0;
+        this.handTrack = { gameId: state.gameId, player: myPlayerId, size: user.hand.length };
+
         user.hand.forEach((card, index) => {
             let isSelected = state.selectedCard && state.selectedCard.source === 'hand' && state.selectedCard.index === index;
-            let isSourceTargeted = latestMoveInfo && latestMoveInfo.sourceType === 'hand' && latestMoveInfo.sourceIdx === index && latestMoveInfo.player === myPlayerId;
-            let btn = this.el('btn-hand-' + index) || document.createElement('button');
+            let btn = document.createElement('button');
             btn.id = 'btn-hand-' + index;
-            btn.className = `card ${CardRenderer.getCardClass(card)} ${isSelected ? 'selected' : ''} ${isSourceTargeted ? 'card-highlight-source' : ''}`;
+            btn.className = `card ${CardRenderer.getCardClass(card)} ${isSelected ? 'selected' : ''}`;
+            if (index >= firstNew) {
+                btn.classList.add('card-deal');
+                btn.style.animationDelay = ((index - firstNew) * 70) + 'ms';
+            }
+            btn.dataset.slot = `p${myPlayerId}-hand-${index}`;
+            this.setDragSource(btn, canAct ? `hand-${index}` : null);
             btn.innerHTML = CardRenderer.renderCardHTML(card, 'Hand');
             btn.onclick = () => this.handlers.onSelectCard('hand', index);
             handContainer.appendChild(btn);
+        });
+    },
+
+    setDragSource(el, value) {
+        if (value) el.dataset.dragSource = value;
+        else delete el.dataset.dragSource;
+    },
+
+    /* ---------- Draglogg ---------- */
+
+    describeMove(move) {
+        const card = move.card && move.card.type === 'joker'
+            ? `Joker${move.card.använtVarde && move.to === 'center' ? ' (som ' + move.card.använtVarde + ')' : ''}`
+            : (move.card ? String(move.card.value) : 'ett kort');
+
+        let from = '';
+        if (move.from === 'stock') from = ' från starthögen';
+        else if (move.from === 'discard') from = ` från slänghög ${move.fromIdx + 1}`;
+
+        if (move.to === 'center') {
+            let text = `lade ${card}${from} på mitthög ${move.toIdx + 1}`;
+            if (move.completed) text += ' – högen nådde 12 och kasserades';
+            return text;
+        }
+        return `slängde ${card} på slänghög ${move.toIdx + 1}${move.forced ? ' (tiden tog slut)' : ''}`;
+    },
+
+    renderMoveLog(state, myPlayerId) {
+        const list = this.el('move-log-list');
+        list.innerHTML = '';
+        const log = (state.moveLog || []).slice().reverse();
+
+        if (log.length === 0) {
+            const li = document.createElement('li');
+            li.className = 'move-log-empty';
+            li.textContent = 'Inga drag ännu.';
+            list.appendChild(li);
+            return;
+        }
+
+        log.forEach(move => {
+            const li = document.createElement('li');
+            const player = state.players[move.player];
+            const who = document.createElement('strong');
+            who.textContent = move.player === myPlayerId ? 'Du' : move.name;
+            who.style.color = (player && player.color) || (move.player === myPlayerId ? Config.PLAYER_COLORS[0] : '#f8fafc');
+            li.appendChild(who);
+            li.appendChild(document.createTextNode(' ' + this.describeMove(move)));
+            if (move.completed) li.classList.add('move-log-completed');
+            list.appendChild(li);
         });
     }
 };

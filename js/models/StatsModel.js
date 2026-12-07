@@ -41,6 +41,22 @@ const StatsModel = {
         });
     },
 
+    /*
+     * Single player: visa sparad statistik för "Du" och de botar som har spelat minst en match.
+     */
+    loadLocalOverview() {
+        const names = ["Du", ...Config.BOT_NAMES.map(n => `${n}(bot)`)];
+        this.roomStats = {};
+        this.roomPlayersChronological = [];
+        names.forEach(n => {
+            const stats = this.loadLocalPlayerStats(n);
+            if (n === "Du" || stats.matches > 0) {
+                this.roomStats[n] = stats;
+                this.roomPlayersChronological.push(n);
+            }
+        });
+    },
+
     /* Online: nollställ statistik för angivna spelare. */
     initOnlinePlayers(names) {
         this.roomPlayersChronological = names;

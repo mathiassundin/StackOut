@@ -1,0 +1,211 @@
+/*
+ * VIEW – Dra-och-släpp av kort med Pointer Events (fungerar med mus, finger och penna).
+ * Klick fungerar som förut; ett drag startar först när pekaren flyttats en bit.
+ *
+ * Kort som går att dra har attributet data-drag-source="hand-2" / "stock-0" / "discard-1".
+ * Högar man kan släppa på har data-drop="center-0" / "discard-3".
+ * Vyn frågar controllern vilka högar som är giltiga och meddelar den när kortet släpps.
+ */
+const DragView = {
+    THRESHOLD_PX: 8,
+    RETURN_MS: 180,
+    // Nära skärmens över-/underkant skrollar sidan, så att man når högar utanför skärmen (mobil).
+    EDGE_PX: 70,
+    EDGE_SCROLL_PX: 14,
+
+    handlers: null,
+    drag: null,
+
+    bind(handlers) {
+        this.handlers = handlers;
+        document.addEventListener('pointerdown', (e) => this.onDown(e));
+        document.addEventListener('pointermove', (e) => this.onMove(e), { passive: false });
+        document.addEventListener('pointerup', (e) => this.onUp(e));
+        document.addEventListener('pointercancel', () => this.cancel());
+        window.addEventListener('blur', () => this.cancel());
+    },
+
+    parse(value) {
+        const [type, idx] = String(value).split('-');
+        return { type, index: parseInt(idx, 10) };
+    },
+
+    onDown(e) {
+        if (this.drag || e.button !== 0) return;
+        const el = e.target.closest && e.target.closest('[data-drag-source]');
+        if (!el) return;
+        const src = this.parse(el.dataset.dragSource);
+        this.drag = {
+            source: src.type,
+            index: src.index,
+            el,
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            active: false,
+            targets: [],
+            hover: null
+        };
+    },
+
+    onMove(e) {
+        const d = this.drag;
+        if (!d || e.pointerId !== d.pointerId) return;
+
+        if (!d.active) {
+            const dist = Math.hypot(e.clientX - d.startX, e.clientY - d.startY);
+            if (dist < this.THRESHOLD_PX) return;
+            if (!this.start(e)) {
+                this.drag = null;
+                return;
+            }
+        }
+        e.preventDefault();
+        d.lastX = e.clientX;
+        d.lastY = e.clientY;
+        this.moveGhost(e.clientX, e.clientY);
+        this.updateHover(e.clientX, e.clientY);
+        this.updateEdgeScroll(e.clientY);
+    },
+
+    updateEdgeScroll(y) {
+        const d = this.drag;
+        let dir = 0;
+        if (y < this.EDGE_PX) dir = -1;
+        else if (y > window.innerHeight - this.EDGE_PX) dir = 1;
+        d.edgeDir = dir;
+        if (dir && !d.edgeLoop) {
+            d.edgeLoop = true;
+            const step = () => {
+                if (this.drag !== d || !d.edgeDir) {
+                    d.edgeLoop = false;
+                    return;
+                }
+                window.scrollBy(0, d.edgeDir * this.EDGE_SCROLL_PX);
+                this.updateHover(d.lastX, d.lastY);
+                requestAnimationFrame(step);
+            };
+            requestAnimationFrame(step);
+        }
+    },
+
+    start(e) {
+        const d = this.drag;
+        if (!this.handlers.canDrag(d.source, d.index)) return false;
+
+        const rect = d.el.getBoundingClientRect();
+        const ghost = d.el.cloneNode(true);
+        ghost.removeAttribute('id');
+        ghost.removeAttribute('data-slot');
+        ghost.removeAttribute('data-drag-source');
+        ghost.removeAttribute('data-drop');
+        ghost.classList.remove('selected', 'card-deal', 'card-highlight-target', 'drop-valid', 'drop-hover');
+        ghost.classList.add('drag-ghost');
+        ghost.style.left = rect.left + 'px';
+        ghost.style.top = rect.top + 'px';
+        ghost.style.width = rect.width + 'px';
+        ghost.style.height = rect.height + 'px';
+        document.body.appendChild(ghost);
+
+        d.active = true;
+        d.ghost = ghost;
+        d.originRect = rect;
+        d.offsetX = e.clientX - rect.left;
+        d.offsetY = e.clientY - rect.top;
+        d.targets = this.handlers.getDropTargets(d.source, d.index);
+        d.el.classList.add('drag-origin');
+        document.body.classList.add('is-dragging');
+        this.refreshTargets();
+        return true;
+    },
+
+    moveGhost(x, y) {
+        const d = this.drag;
+        d.ghost.style.left = (x - d.offsetX) + 'px';
+        d.ghost.style.top = (y - d.offsetY) + 'px';
+    },
+
+    /* Markera giltiga högar. Anropas också efter varje omritning av spelbordet. */
+    refreshTargets() {
+        document.querySelectorAll('.drop-valid, .drop-hover').forEach(el => el.classList.remove('drop-valid', 'drop-hover'));
+        const d = this.drag;
+        if (!d || !d.active) return;
+        d.targets.forEach(t => {
+            const el = document.querySelector(`[data-drop="${t}"]`);
+            if (el) el.classList.add('drop-valid');
+        });
+        if (d.hover) {
+            const el = document.querySelector(`[data-drop="${d.hover}"]`);
+            if (el) el.classList.add('drop-hover');
+        }
+        // Ursprungskortet kan ha ritats om under draget.
+        const origin = document.querySelector(`[data-drag-source="${d.source}-${d.index}"]`);
+        if (origin) {
+            d.el = origin;
+            origin.classList.add('drag-origin');
+        }
+    },
+
+    /* Den giltiga hög som pekaren befinner sig över, eller null. */
+    targetAt(x, y) {
+        const d = this.drag;
+        const under = document.elementFromPoint(x, y);
+        const dropEl = under && under.closest('[data-drop]');
+        if (!dropEl || !d.targets.includes(dropEl.dataset.drop)) return null;
+        return dropEl.dataset.drop;
+    },
+
+    updateHover(x, y) {
+        const d = this.drag;
+        const hover = this.targetAt(x, y);
+        if (hover === d.hover) return;
+        d.hover = hover;
+        this.refreshTargets();
+    },
+
+    onUp(e) {
+        const d = this.drag;
+        if (!d || e.pointerId !== d.pointerId) return;
+        if (!d.active) {
+            // Inget drag: klicket hanteras som vanligt av knappen.
+            this.drag = null;
+            return;
+        }
+
+        const target = this.targetAt(e.clientX, e.clientY);
+        let success = false;
+        if (target) {
+            const t = this.parse(target);
+            AnimationView.skipOwnFlight = true;
+            success = this.handlers.onDrop(d.source, d.index, t.type, t.index);
+            if (!success) AnimationView.skipOwnFlight = false;
+        }
+        this.finish(!success);
+    },
+
+    finish(returnToOrigin) {
+        const d = this.drag;
+        this.drag = null;
+        document.body.classList.remove('is-dragging');
+        document.querySelectorAll('.drag-origin').forEach(el => el.classList.remove('drag-origin'));
+        this.refreshTargets();
+        if (!d || !d.ghost) return;
+
+        const ghost = d.ghost;
+        if (returnToOrigin && typeof ghost.animate === 'function' && !AnimationView.reducedMotion()) {
+            const dx = d.originRect.left - parseFloat(ghost.style.left);
+            const dy = d.originRect.top - parseFloat(ghost.style.top);
+            const anim = ghost.animate(
+                [{ transform: 'translate(0, 0)' }, { transform: `translate(${dx}px, ${dy}px)` }],
+                { duration: this.RETURN_MS, easing: 'ease-out', fill: 'forwards' }
+            );
+            anim.onfinish = () => ghost.remove();
+        } else {
+            ghost.remove();
+        }
+    },
+
+    cancel() {
+        if (this.drag) this.finish(true);
+    }
+};

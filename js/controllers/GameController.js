@@ -1,9 +1,15 @@
 /*
- * CONTROLLER – Spelflödet: start av single player, val och utspel av kort,
- * turordning, botar, blitz-timer, spelslut och spelare som lämnar.
+ * CONTROLLER – Spelflödet: start av single player, val och utspel av kort
+ * (klick eller dra-och-släpp), turordning, botar, blitz-timer, spelslut och
+ * spelare som lämnar.
  */
 const GameController = {
     blitzTimerInterval: null,
+    botTimer: null,
+    // Var det min tur vid förra omritningen? (för ljud/vibration när turen blir min)
+    wasMyTurn: false,
+
+    BOT_DELAY_MS: 1000,
 
     /* ---------- Rendering ---------- */
 
@@ -15,9 +21,23 @@ const GameController = {
             hasLeftGame: SessionModel.hasLeftGame,
             gameMode: GameModel.gameMode,
             blitzTimeRemaining: GameModel.blitzTimeRemaining,
-            latestMoveInfo: GameModel.latestMoveInfo
+            canAct: this.canAct(),
+            soundOn: PreferencesModel.isSoundOn()
         });
-        GameModel.latestMoveInfo = null;
+        this.notifyIfTurnStarted();
+    },
+
+    /* Ljud, vibration och (för gäster) en toast när det blir min tur. */
+    notifyIfTurnStarted() {
+        const state = GameModel.state;
+        const myTurn = state.players.length > 0 && !state.gameOver && !SessionModel.hasLeftGame &&
+            state.turnIndex === SessionModel.myPlayerId && !SetupView.isModalVisible();
+        if (myTurn && !this.wasMyTurn) {
+            if (PreferencesModel.isSoundOn()) SoundView.playTurn();
+            // Värden och single player visar redan "Din tur!" när turen byts.
+            if (SessionModel.gameType === 'online' && !SessionModel.isHost) GameView.showToast("Din tur!");
+        }
+        this.wasMyTurn = myTurn;
     },
 
     /* Ett spel pågår: det finns spelare, ingen har vunnit och spelplanen visas (inte menyn/lobbyn). */
@@ -32,9 +52,22 @@ const GameController = {
         }
     },
 
+    rejectMove(text = Config.INVALID_MOVE_TEXT) {
+        this.setMessage(text);
+        if (PreferencesModel.isSoundOn()) SoundView.playError();
+    },
+
+    toggleSound() {
+        const on = !PreferencesModel.isSoundOn();
+        PreferencesModel.setSoundOn(on);
+        if (on) SoundView.unlock();
+        GameView.setSoundButton(on);
+    },
+
     /* ---------- Single player ---------- */
 
     startGame() {
+        this.cancelPendingBotTurn();
         SessionModel.hasLeftGame = false;
         SetupView.hideModal();
         StatsView.hide();
@@ -50,7 +83,6 @@ const GameController = {
 
         GameModel.resetForNewGame(count, 1);
         SessionModel.myPlayerId = 0;
-        GameModel.latestMoveInfo = null;
 
         let botNames = GameModel.shuffleNames(count - 1);
 
@@ -93,13 +125,24 @@ const GameController = {
         let currentP = GameModel.state.players[GameModel.state.turnIndex];
         if (currentP && currentP.isBot) {
             GameView.showToast(`${currentP.name}s tur`);
-            setTimeout(() => this.runBotTurn(), 1000);
+            this.cancelPendingBotTurn();
+            this.botTimer = setTimeout(() => {
+                this.botTimer = null;
+                this.runBotTurn();
+            }, this.BOT_DELAY_MS);
         } else if (currentP) {
             if (GameModel.state.turnIndex === SessionModel.myPlayerId) {
                 GameView.showToast("Din tur!");
             } else {
                 GameView.showToast(`${currentP.name}s tur`);
             }
+        }
+    },
+
+    cancelPendingBotTurn() {
+        if (this.botTimer) {
+            clearTimeout(this.botTimer);
+            this.botTimer = null;
         }
     },
 
@@ -112,13 +155,21 @@ const GameController = {
             return;
         }
         this.nextTurn();
+        // Botar i onlinespel körs hos värden, som skickar ut det nya läget.
+        if (SessionModel.gameType === 'online' && SessionModel.isHost) {
+            NetworkController.broadcastState();
+        }
         this.updateUI();
     },
 
-    /* ---------- Spelarens klick ---------- */
+    /* ---------- Spelarens klick och drag ---------- */
 
     canAct() {
-        return !(SessionModel.hasLeftGame || GameModel.state.turnIndex !== SessionModel.myPlayerId || GameModel.state.gameOver);
+        const S = SessionModel;
+        if (S.hasLeftGame || GameModel.state.turnIndex !== S.myPlayerId || GameModel.state.gameOver) return false;
+        // Gäst: vänta på svar från värden, och gör inget medan anslutningen är bruten.
+        if (S.gameType === 'online' && !S.isHost && (S.awaitingHost || S.rejoining || !S.hostConnection)) return false;
+        return true;
     },
 
     selectCard(source, index) {
@@ -128,7 +179,7 @@ const GameController = {
         if (card) {
             GameModel.selectCard(SessionModel.myPlayerId, source, index);
             let txt = card.type === 'joker' ? 'Joker' : card.value;
-            this.setMessage(`⭐ DIN TUR! Valt kort: ${txt}. Klicka på en mitthög ELLER slänghög.`);
+            this.setMessage(`⭐ DIN TUR! Valt kort: ${txt}. Klicka på (eller dra till) en mitthög ELLER slänghög.`);
             this.updateUI();
         }
     },
@@ -150,7 +201,7 @@ const GameController = {
                     NetworkController.broadcastState();
                     this.updateUI();
                 } else {
-                    NetworkController.sendToHost({
+                    NetworkController.sendAction({
                         type: 'ACTION_DISCARD',
                         playerId: myPlayerId,
                         handIndex: handIdx,
@@ -172,34 +223,72 @@ const GameController = {
         let src = GameModel.state.selectedCard.source;
         let idx = GameModel.state.selectedCard.index;
 
-        if (SessionModel.gameType === 'single') {
+        if (SessionModel.gameType === 'single' || SessionModel.isHost) {
             let success = this.executePlayCard(myPlayerId, src, idx, centerIndex);
             if (success) {
+                if (SessionModel.gameType === 'online') NetworkController.broadcastState();
                 if (!GameModel.state.gameOver) this.updateUI();
             } else {
-                this.setMessage("Ogiltigt drag! Följ nummerordningen (eller använd Joker).");
+                this.rejectMove();
             }
-        } else if (SessionModel.gameType === 'online') {
-            if (SessionModel.isHost) {
-                let success = this.executePlayCard(myPlayerId, src, idx, centerIndex);
-                if (success) {
-                    NetworkController.broadcastState();
-                    if (!GameModel.state.gameOver) this.updateUI();
-                } else {
-                    this.setMessage("Ogiltigt drag! Följ nummerordningen (eller använd Joker).");
-                }
-            } else {
-                NetworkController.sendToHost({
-                    type: 'ACTION_PLAY_CENTER',
-                    playerId: myPlayerId,
-                    source: src,
-                    index: idx,
-                    centerIndex: centerIndex
-                });
-                GameModel.state.selectedCard = null;
-                this.updateUI();
+        } else {
+            // Gästen har hela spelläget och kan avvisa ogiltiga drag direkt, utan att fråga värden.
+            if (!GameModel.canPlayCard(myPlayerId, src, idx, centerIndex)) {
+                this.rejectMove();
+                return;
             }
+            NetworkController.sendAction({
+                type: 'ACTION_PLAY_CENTER',
+                playerId: myPlayerId,
+                source: src,
+                index: idx,
+                centerIndex: centerIndex
+            });
+            GameModel.state.selectedCard = null;
+            this.updateUI();
         }
+    },
+
+    /* Dra-och-släpp: kan kortet dras just nu? */
+    canDrag(source, index) {
+        return this.canAct() && !!GameModel.getSelectableCard(SessionModel.myPlayerId, source, index);
+    },
+
+    /* Dra-och-släpp: högar som kortet får släppas på, t.ex. ["center-0", "discard-2"]. */
+    getDropTargets(source, index) {
+        if (!this.canDrag(source, index)) return [];
+        const me = SessionModel.myPlayerId;
+        const targets = [];
+        for (let c = 0; c < 4; c++) {
+            if (GameModel.canPlayCard(me, source, index, c)) targets.push(`center-${c}`);
+        }
+        // Bara handkort kan läggas på en slänghög (det avslutar turen).
+        if (source === 'hand') {
+            for (let d = 0; d < 4; d++) targets.push(`discard-${d}`);
+        }
+        return targets;
+    },
+
+    /* Dra-och-släpp: kortet släpptes på en hög. Samma regler och flöde som vid klick. */
+    dropCard(source, index, targetType, targetIndex) {
+        if (!this.canDrag(source, index)) return false;
+        const me = SessionModel.myPlayerId;
+
+        if (targetType === 'center') {
+            if (!GameModel.canPlayCard(me, source, index, targetIndex)) {
+                this.rejectMove();
+                return false;
+            }
+            GameModel.selectCard(me, source, index);
+            this.playToCenter(targetIndex);
+            return true;
+        }
+        if (targetType === 'discard' && source === 'hand') {
+            GameModel.selectCard(me, source, index);
+            this.clickOwnDiscard(targetIndex);
+            return true;
+        }
+        return false;
     },
 
     /* ---------- Blitz ---------- */
@@ -254,6 +343,7 @@ const GameController = {
 
     endGameWithWinner(winnerName, customMessage = null) {
         this.stopBlitzTimer();
+        this.cancelPendingBotTurn();
         GameModel.setWinner(winnerName, customMessage);
 
         StatsController.registerGameEndStats(winnerName);
@@ -294,6 +384,7 @@ const GameController = {
 
     leaveGameToLobby() {
         SessionModel.hasLeftGame = true;
+        this.cancelPendingBotTurn();
         let myUser = GameModel.state.players[SessionModel.myPlayerId];
         let myName = myUser ? myUser.name : "En spelare";
 

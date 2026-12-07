@@ -15,6 +15,9 @@
         onCopyRoomLink: () => NetworkController.copyRoomLink(),
         onChangeOnlineLobby: () => NetworkController.onChangeOnlineLobby(),
         onOpenStats: () => StatsController.openStatsModal(),
+        onOpenLocalStats: () => StatsController.openLocalStats(),
+        onAddBot: () => NetworkController.addBot(),
+        onRemoveBot: (id) => NetworkController.removeBot(id),
         onToggleReady: () => NetworkController.toggleReadyStatus(),
         onStartOnlineGame: () => NetworkController.startOnlineGameHost()
     });
@@ -28,9 +31,16 @@
         onLeaveGame: () => GameController.confirmLeaveGame(),
         onOpenMenu: () => SetupController.openSetup(),
         onReturnToLobbyFromWin: () => NetworkController.returnToLobbyFromWin(),
+        onToggleSound: () => GameController.toggleSound(),
         onSelectCard: (source, index) => GameController.selectCard(source, index),
         onPlayToCenter: (index) => GameController.playToCenter(index),
         onOwnDiscard: (index) => GameController.clickOwnDiscard(index)
+    });
+
+    DragView.bind({
+        canDrag: (source, index) => GameController.canDrag(source, index),
+        getDropTargets: (source, index) => GameController.getDropTargets(source, index),
+        onDrop: (source, index, targetType, targetIndex) => GameController.dropCard(source, index, targetType, targetIndex)
     });
 
     ChatView.bind({
@@ -38,6 +48,18 @@
     });
 
     GameModel.on('message', (text) => GameController.setMessage(text));
+
+    // Webbläsare tillåter ljud först efter att användaren har rört sidan.
+    const unlockSound = () => {
+        if (PreferencesModel.isSoundOn()) SoundView.unlock();
+    };
+    document.addEventListener('pointerdown', unlockSound);
+    document.addEventListener('keydown', unlockSound);
+
+    // Mobilen låstes upp eller fliken blev aktiv igen: kontrollera anslutningen till värden.
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') NetworkController.onPageVisible();
+    });
 
     window.onload = () => SetupController.openSetup();
 })();
