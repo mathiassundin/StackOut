@@ -103,6 +103,7 @@
 
                     <div style="display:flex; flex-direction:column; gap:0.5rem; margin-top: 0.5rem;">
                         <button id="btn-create-room" class="btn" style="background: #2563eb;" data-i18n="online.createRoom">Skapa rum</button>
+                        <button id="btn-reopen-room" class="btn" style="background: #4f46e5; display: none;">🔁 Öppna mitt förra rum</button>
                         <button id="btn-join-room" class="btn" style="background: #16a34a;" data-i18n="online.joinRoom">Gå med i rum</button>
                         <button class="btn" style="background: #334155;" data-action="main-menu" data-i18n="online.backToMenu">Tillbaka till huvudmeny 🏠</button>
                     </div>
@@ -226,6 +227,7 @@
                 <button class="btn" style="background: #334155; padding: 0.2rem 0.6rem; font-size: 0.8rem; min-height: auto;" data-action="close-stats" data-i18n-attr="aria-label:common.close">✕</button>
             </div>
             <p id="stats-description" style="font-size: 0.8rem; color: #94a3b8; margin-bottom: 0.75rem; text-align: left;" data-i18n="stats.roomDesc">Statistik för alla spelare som varit med i detta rum:</p>
+            <p id="stats-storage-note" class="stats-storage-note" style="display:none;" data-i18n="stats.safariNote">💾 Safari raderar sparad statistik om du inte har öppnat spelet på 7 dagar.</p>
 
             <div style="overflow-x: auto;">
                 <table class="stats-table">

@@ -45,6 +45,7 @@ const SetupController = {
             SetupView.setInviteNoticeVisible(true);
 
             SetupView.setCreateRoomVisible(false);
+            SetupView.setReopenRoomButton(null);
             SetupView.setJoinButton('online.connect', () => this.connectWithLinkDirect(roomParam));
         } else {
             this.showMainMenu();
@@ -87,6 +88,13 @@ const SetupController = {
     showOnlineSetup() {
         SessionModel.gameType = 'online';
         SetupView.showOnlineView();
+        this.refreshReopenButton();
+    },
+
+    /* Visa "Öppna mitt förra rum" om den här enheten har varit värd tidigare. */
+    refreshReopenButton() {
+        const saved = StatsModel.loadHostRoom();
+        SetupView.setReopenRoomButton(saved ? saved.code : null);
     },
 
     onChangeSingleMode() {
@@ -102,6 +110,9 @@ const SetupController = {
         SetupView.setStatus('');
         if (action === 'create') {
             NetworkController.createOnlineRoom();
+        } else if (action === 'reopen') {
+            const saved = StatsModel.loadHostRoom();
+            NetworkController.createOnlineRoom(saved);
         } else if (action === 'join') {
             SetupView.showJoinStep();
         }
@@ -117,6 +128,7 @@ const SetupController = {
         }
         SetupView.setInviteNoticeVisible(false);
         SetupView.setCreateRoomVisible(true);
+        this.refreshReopenButton();
         SetupView.setJoinButton('online.joinRoom', () => this.handleOnlineAction('join'));
         SetupView.showOnlineStep1();
         this.handleOnlineAction('create');

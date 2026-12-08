@@ -643,6 +643,18 @@ input[type="text"], select {
     text-align: left;
     font-size: 0.85rem;
 }
+/* Tips om att Safari raderar sparad statistik (statistikrutan). */
+.stats-storage-note {
+    background: rgba(56, 189, 248, 0.1);
+    border: 1px solid #0ea5e9;
+    color: #bae6fd;
+    border-radius: 8px;
+    padding: 0.5rem 0.75rem;
+    margin-bottom: 0.75rem;
+    font-size: 0.8rem;
+    text-align: left;
+}
+
 /* Gäst som anslöt mitt i en match: väntar på nästa match. */
 .lobby-match-notice {
     background: rgba(245, 158, 11, 0.12);

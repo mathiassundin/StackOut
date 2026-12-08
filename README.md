@@ -44,3 +44,23 @@ sparas på enheten.
   färdig text, så spelare med olika språk kan spela i samma rum.
 - Språkfilerna är JS i stället för JSON eftersom JSON inte kan läsas in när sidan öppnas
   som lokal fil, och texterna måste finnas innan något ritas.
+
+## Sparad data
+
+Allt sparas i webbläsarens `localStorage` och är bara några hundra byte, så gränsen på
+ca 5 MB är inget problem.
+
+| Nyckel | Innehåll |
+|---|---|
+| `stackout_sound`, `stackout_pile_style`, `stackout_language` | Inställningar |
+| `cardgame_stats_<namn>` | Statistik i single player (matcher, vinster, förluster) |
+| `stackout_host_room` | Värdens förra rum: rumskoden och rummets statistik |
+
+- **Öppna mitt förra rum:** värden kan öppna sitt senaste rum igen med samma kod, så att
+  gamla länkar fungerar, och rummets statistik finns kvar. Är koden upptagen får rummet en
+  ny kod, men statistiken behålls. Gästerna sparar ingenting; de får statistiken från värden.
+- Efter en match ber spelet webbläsaren att inte radera sparad data
+  (`navigator.storage.persist()`).
+- Safari, och alla webbläsare på iPhone/iPad, raderar sparad data om spelet inte har öppnats
+  på 7 dagar, utom när det är tillagt på hemskärmen eller i Dock. Statistikrutan visar då ett
+  tips om det.

@@ -27,6 +27,8 @@ const GameView = {
     // Tipsknappen: markerade platser och när markeringen försvinner.
     hint: null,
     hintTimer: null,
+    // Det bannern visas utifrån (från senaste omritningen).
+    bannerVm: null,
     HINT_MS: 4000,
     // Snabbreaktioner vid spelarnas bräden: spelplats -> { text, at }.
     reactions: {},
@@ -260,6 +262,8 @@ const GameView = {
     render(vm) {
         const { state, myPlayerId, hasLeftGame, gameMode, blitzTimeRemaining, canAct } = vm;
         this.gameType = vm.gameType;
+        // Bannern ritas också om mellan omritningarna (blitz-klockan, tips), så underlaget sparas.
+        this.bannerVm = { state, myPlayerId, gameMode, blitzTimeRemaining, selectedCard: vm.selectedCard || null };
 
         // Mät upp korten innan de ritas om, så att animationerna vet varifrån korten kommer.
         AnimationView.cancelAll();
@@ -287,7 +291,7 @@ const GameView = {
         let user = state.players[myPlayerId] || { name: Config.SINGLE_PLAYER_NAME, stock: [], discards: [[],[],[],[]], hand: [] };
         I18n.setText(this.el('local-player-name'), 'game.myBoard', { name: this.displayName(user.name) });
 
-        this.renderTurnBanner(state, myPlayerId, gameMode, blitzTimeRemaining);
+        this.renderTurnBanner();
         this.renderOpponents(state, myPlayerId);
         this.renderCenterPiles(state);
         this.renderOwnStock(state, user, myPlayerId, canAct);
@@ -320,8 +324,8 @@ const GameView = {
 
     /* Markerar platserna (data-slot) i HINT_MS och visar tipset i bannern. */
     showHint(slots, text) {
-        this.hint = { slots, until: Date.now() + this.HINT_MS };
-        this.setBannerText(text);
+        this.hint = { slots, text, until: Date.now() + this.HINT_MS };
+        this.renderTurnBanner();
         this.announce(text);
         this.applyHint();
         clearTimeout(this.hintTimer);
@@ -338,10 +342,12 @@ const GameView = {
     },
 
     clearHint() {
+        const hadHint = !!this.hint;
         this.hint = null;
         clearTimeout(this.hintTimer);
         this.hintTimer = null;
         this.applyHint();
+        if (hadHint) this.renderTurnBanner();
     },
 
     /* ---------- Snabbreaktioner ---------- */
@@ -384,7 +390,21 @@ const GameView = {
         }
     },
 
-    renderTurnBanner(state, myPlayerId, gameMode, blitzTimeRemaining) {
+    /* Blitz-klockan: visa den nya tiden utan att rita om hela spelplanen. */
+    updateBlitzTime(seconds) {
+        if (!this.bannerVm) return;
+        this.bannerVm.blitzTimeRemaining = seconds;
+        this.renderTurnBanner();
+    },
+
+    /*
+     * Bannern visas utifrån läget, så att den inte skrivs över vid nästa omritning:
+     * på min tur visas det valda kortet, annars ett aktuellt tips, annars "Din tur".
+     */
+    renderTurnBanner() {
+        const b = this.bannerVm;
+        if (!b) return;
+        const { state, myPlayerId, gameMode, blitzTimeRemaining, selectedCard } = b;
         let isMyTurn = state.turnIndex === myPlayerId;
         let activePlayer = state.players[state.turnIndex];
         let turnBannerBox = this.el('turn-banner-box');
@@ -396,7 +416,16 @@ const GameView = {
             turnBannerBox.classList.remove('is-my-turn');
             localSection.classList.remove('active-player-board');
         } else if (isMyTurn) {
-            I18n.setRawText(turnBannerBox, I18n.t('banner.myTurn', { round: state.currentRound, blitz: blitzSuffix }));
+            let text;
+            if (selectedCard) {
+                const card = selectedCard.type === 'joker' ? I18n.t('move.joker') : selectedCard.value;
+                text = I18n.t('game.selected', { card, blitz: blitzSuffix });
+            } else if (this.hint && this.hint.until >= Date.now()) {
+                text = this.hint.text + blitzSuffix;
+            } else {
+                text = I18n.t('banner.myTurn', { round: state.currentRound, blitz: blitzSuffix });
+            }
+            I18n.setRawText(turnBannerBox, text);
             turnBannerBox.classList.add('is-my-turn');
             localSection.classList.add('active-player-board');
         } else {

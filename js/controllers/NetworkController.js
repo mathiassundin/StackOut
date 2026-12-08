@@ -27,6 +27,9 @@ const NetworkController = {
 
     // PeerJS-fel som betyder att kontakten med signalservern (PeerJS-servern) har tappats.
     SERVER_ERROR_TYPES: ['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected'],
+    // Värden öppnar sitt förra rum: så många försök med samma kod, med så lång väntan emellan.
+    REOPEN_ATTEMPTS: 4,
+    REOPEN_RETRY_MS: 2500,
     // Anslutningsfel som betyder att rummet inte svarar (fel kod eller stängt rum).
     ROOM_UNAVAILABLE_KEYS: ['status.roomNotFound', 'status.noAnswer'],
     // Värd: om en match pågick när lobbyn senast fick veta det.
@@ -44,13 +47,21 @@ const NetworkController = {
 
     /* ---------- Rum (värd) ---------- */
 
-    /* VÄRDEN: Skapar rum med standard PeerJS (direkt P2P) */
-    createOnlineRoom() {
+    /*
+     * VÄRDEN: Skapar rum med standard PeerJS (direkt P2P).
+     * reopen: värdens förra rum ({ code, stats, chronological }, se StatsModel.loadHostRoom).
+     * Rummet får då samma kod igen, så att gamla länkar fungerar, och statistiken finns kvar.
+     * Är koden upptagen försöker vi igen en stund (servern kan ännu inte ha släppt den gamla
+     * anslutningen) och tar sedan en ny kod, men behåller statistiken.
+     */
+    createOnlineRoom(reopen = null) {
         const S = SessionModel;
         let nick = SetupView.getNickname() || I18n.t('common.player1');
-        SetupView.setStatus('status.creatingRoom');
+        const wantedCode = reopen && reopen.code;
+        if (wantedCode) SetupView.setStatus('status.reopening', { code: wantedCode });
+        else SetupView.setStatus('status.creatingRoom');
 
-        let shortRoomId = S.generateRoomCode();
+        let shortRoomId = wantedCode || S.generateRoomCode();
 
         try {
             if (S.peer && !S.peer.destroyed) S.peer.destroy();
@@ -77,13 +88,17 @@ const NetworkController = {
                 S.guestTokens = {};
                 S.connectedPlayersList = [{ id: 0, name: nick, isHost: true, isReady: true, peerId: id, color: Config.PLAYER_COLORS[0] }];
 
-                StatsModel.initOnlinePlayers([nick]);
+                if (reopen) StatsModel.restoreHostRoomStats(reopen, nick);
+                else StatsModel.initOnlinePlayers([nick]);
+                // Det här är nu värdens förra rum (som kan öppnas igen senare).
+                StatsModel.saveHostRoom(id);
 
                 SetupView.showHostLobby(id);
 
                 this.updateLobbyUI();
-                ChatController.appendSystemMessage('sys.roomCreated', { name: nick });
-                SetupView.setStatus('');
+                ChatController.appendSystemMessage(reopen ? 'sys.roomReopened' : 'sys.roomCreated', { name: nick });
+                if (reopen && reopen.codeTaken) SetupView.setStatus('status.reopenCodeTaken', { code: reopen.codeTaken });
+                else SetupView.setStatus('');
                 this.startHeartbeat();
             });
 
@@ -105,8 +120,18 @@ const NetworkController = {
                 if (S.peer !== peer) return;
 
                 if (!roomOpened) {
-                    if (err.type === 'unavailable-id') {
-                        this.createOnlineRoom();
+                    if (err.type === 'unavailable-id' && wantedCode) {
+                        const attempt = (reopen.attempt || 0) + 1;
+                        if (attempt < this.REOPEN_ATTEMPTS) {
+                            setTimeout(() => {
+                                // Spelaren kan ha gått tillbaka till menyn under tiden.
+                                if (S.peer === peer) this.createOnlineRoom(Object.assign({}, reopen, { attempt }));
+                            }, this.REOPEN_RETRY_MS);
+                        } else {
+                            this.createOnlineRoom(Object.assign({}, reopen, { code: null, codeTaken: wantedCode }));
+                        }
+                    } else if (err.type === 'unavailable-id') {
+                        this.createOnlineRoom(reopen);
                     } else {
                         SetupView.setStatus('status.createError', { type: err.type });
                     }

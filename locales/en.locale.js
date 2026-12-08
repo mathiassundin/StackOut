@@ -63,6 +63,8 @@ I18n.register('en', {
         <h4>Playing online</h4>
         <ul>
             <li>Create a room and share the code or the link. You can be 2–8 players and fill up with bots.</li>
+            <li>The host can reopen their last room with the same code. The old link then works again, and the room's statistics are kept.</li>
+            <li>Anyone who joins in the middle of a match waits in the lobby and plays from the next match.</li>
             <li>If you lose your connection in the middle of a match, your seat is held for 60 seconds.</li>
             <li>Everyone picks their own language. You can play together even if you use different languages.</li>
         </ul>`,
@@ -94,6 +96,7 @@ I18n.register('en', {
     "online.nickname": "Your player name:",
     "online.nicknamePlaceholder": "Enter your name",
     "online.createRoom": "Create room",
+    "online.reopenRoom": "🔁 Reopen my last room ({code})",
     "online.joinRoom": "Join room",
     "online.backToMenu": "Back to main menu 🏠",
     "online.roomCode": "Room code (5 characters):",
@@ -134,6 +137,8 @@ I18n.register('en', {
     "lobby.startCount": "Start Game ({count} players) 🚀",
 
     /* ---------- Menu status line ---------- */
+    "status.reopening": "Reopening room {code}...",
+    "status.reopenCodeTaken": "The code {code} is in use right now, so the room got a new code. The statistics are kept.",
     "status.creatingRoom": "Creating online room...",
     "status.createError": "Could not create the room: {type}",
     "status.createErrorGeneric": "Could not create the room.",
@@ -156,6 +161,7 @@ I18n.register('en', {
     "status.roomFull": "The room is full (max 8 players)!",
 
     /* ---------- System messages in the chat (sent as keys between players) ---------- */
+    "sys.roomReopened": "{name} reopened the room. The statistics from last time are kept.",
     "sys.roomCreated": "{name} created the room.",
     "sys.joined": "{name} joined the lobby.",
     "sys.joinedWaiting": "{name} joined and will play from the next match.",
@@ -195,6 +201,7 @@ I18n.register('en', {
     "stats.colLossRate": "% L ↕",
     "stats.backLobby": "Back to the lobby 🏠",
     "stats.back": "Back 🏠",
+    "stats.safariNote": "💾 Safari deletes saved statistics if you haven't opened the game for 7 days. Add the game to your Home Screen (Share → Add to Home Screen), or to the Dock on a Mac (File → Add to Dock), to keep them.",
     "stats.empty": "No statistics recorded yet.",
 
     /* ---------- Game board ---------- */
@@ -218,7 +225,7 @@ I18n.register('en', {
     "game.invalidMove": "Invalid move! Follow the number order (or use a Joker).",
     "game.notYourTurn": "It's not your turn.",
     "game.deckReshuffled": "The draw pile was empty! The discarded cards were shuffled back in.",
-    "game.selected": "⭐ YOUR TURN! Selected card: {card}. Click (or drag to) a center pile OR a discard pile.",
+    "game.selected": "⭐ YOUR TURN!{blitz} Selected card: {card}. Click (or drag to) a center pile OR a discard pile.",
 
     "hint.button": "💡 Hint",
     "hint.buttonTitle": "Show a move you can make",
@@ -234,9 +241,6 @@ I18n.register('en', {
     "banner.waiting": "⏳ WAITING: It's {name}'s turn.{blitz}",
     "banner.anotherPlayer": "another player",
     "banner.blitz": " [Blitz: {s}s]",
-    "blitz.waiting": "⏳ WAITING: It's {name}'s turn.",
-    "blitz.mine": "⭐ YOUR TURN!",
-    "blitz.left": "{base} [Blitz time left: {s}s]",
 
     "toast.yourTurn": "Your turn!",
     "toast.otherTurn": "{name}'s turn",

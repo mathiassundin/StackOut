@@ -28,6 +28,7 @@ const SetupView = {
         action('start-single-game').onclick = () => handlers.onStartSingleGame();
 
         this.el('btn-create-room').onclick = () => handlers.onOnlineAction('create');
+        this.el('btn-reopen-room').onclick = () => handlers.onOnlineAction('reopen');
         this.el('btn-join-room').onclick = () => handlers.onOnlineAction('join');
         action('back-to-online-step1').onclick = () => handlers.onBackToOnlineStep1();
         this.el('btn-submit-join').onclick = () => handlers.onConnectToRoom();
@@ -206,6 +207,13 @@ const SetupView = {
 
     setCreateRoomVisible(visible) {
         this.el('btn-create-room').style.display = visible ? 'block' : 'none';
+    },
+
+    /* "Öppna mitt förra rum (KOD)". code: värdens förra rumskod, eller null för att dölja knappen. */
+    setReopenRoomButton(code) {
+        const btn = this.el('btn-reopen-room');
+        if (code) I18n.setText(btn, 'online.reopenRoom', { code });
+        btn.style.display = code ? 'block' : 'none';
     },
 
     setJoinButton(key, handler) {

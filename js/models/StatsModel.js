@@ -57,6 +57,63 @@ const StatsModel = {
         });
     },
 
+    /* ---------- Värdens förra rum (sparat på enheten) ---------- */
+
+    HOST_ROOM_KEY: 'stackout_host_room',
+
+    /* Värd: rumskoden och rummets statistik sparas så att rummet kan öppnas igen. */
+    saveHostRoom(code) {
+        try {
+            localStorage.setItem(this.HOST_ROOM_KEY, JSON.stringify({
+                code: code,
+                stats: this.roomStats,
+                chronological: this.roomPlayersChronological,
+                savedAt: Date.now()
+            }));
+        } catch(e) {}
+    },
+
+    /* Värdens förra rum, eller null. Statistiken kontrolleras eftersom den kommer från lagringen. */
+    loadHostRoom() {
+        try {
+            const data = JSON.parse(localStorage.getItem(this.HOST_ROOM_KEY));
+            if (!data || typeof data.code !== 'string' || !/^[A-Z0-9]{5}$/.test(data.code)) return null;
+            const count = (v) => (Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
+            const stats = {};
+            Object.keys(data.stats || {}).forEach(name => {
+                const st = data.stats[name] || {};
+                stats[name] = { matches: count(st.matches), wins: count(st.wins), losses: count(st.losses) };
+            });
+            const chronological = (Array.isArray(data.chronological) ? data.chronological : [])
+                .filter(name => typeof name === 'string' && stats[name]);
+            return { code: data.code, stats, chronological };
+        } catch(e) {}
+        return null;
+    },
+
+    /* Värd: ta tillbaka statistiken från det förra rummet. */
+    restoreHostRoomStats(saved, hostName) {
+        this.roomStats = saved.stats;
+        this.roomPlayersChronological = saved.chronological.slice();
+        this.ensurePlayer(hostName);
+    },
+
+    /*
+     * Be webbläsaren att inte radera sparad data (statistiken) när utrymmet blir trångt.
+     * Chrome avgör själv utan att fråga; Firefox kan fråga spelaren. Görs en gång per besök.
+     */
+    persistenceRequested: false,
+    requestPersistentStorage() {
+        if (this.persistenceRequested) return;
+        this.persistenceRequested = true;
+        try {
+            if (!navigator.storage || !navigator.storage.persist || !navigator.storage.persisted) return;
+            navigator.storage.persisted()
+                .then(already => already ? true : navigator.storage.persist())
+                .catch(() => {});
+        } catch(e) {}
+    },
+
     /* Online: nollställ statistik för angivna spelare. */
     initOnlinePlayers(names) {
         this.roomPlayersChronological = names;

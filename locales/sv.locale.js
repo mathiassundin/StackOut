@@ -63,6 +63,8 @@ I18n.register('sv', {
         <h4>Spela online</h4>
         <ul>
             <li>Skapa ett rum och dela koden eller länken. Ni kan vara 2–8 spelare och fylla ut med botar.</li>
+            <li>Värden kan öppna sitt förra rum igen med samma kod. Då fungerar den gamla länken, och rummets statistik finns kvar.</li>
+            <li>Den som ansluter mitt i en match väntar i lobbyn och är med från nästa match.</li>
             <li>Tappar du anslutningen mitt i en match hålls din plats i 60 sekunder.</li>
             <li>Alla väljer sitt eget språk. Ni kan spela ihop även om ni har olika språk.</li>
         </ul>`,
@@ -94,6 +96,7 @@ I18n.register('sv', {
     "online.nickname": "Ditt spelarnamn:",
     "online.nicknamePlaceholder": "Ange ditt namn",
     "online.createRoom": "Skapa rum",
+    "online.reopenRoom": "🔁 Öppna mitt förra rum ({code})",
     "online.joinRoom": "Gå med i rum",
     "online.backToMenu": "Tillbaka till huvudmeny 🏠",
     "online.roomCode": "Rumskod (5 tecken):",
@@ -134,6 +137,8 @@ I18n.register('sv', {
     "lobby.startCount": "Starta Spel ({count} spelare) 🚀",
 
     /* ---------- Statusrad i menyn ---------- */
+    "status.reopening": "Öppnar rummet {code} igen...",
+    "status.reopenCodeTaken": "Koden {code} används just nu, så rummet fick en ny kod. Statistiken finns kvar.",
     "status.creatingRoom": "Skapar online-rum...",
     "status.createError": "Fel vid skapande av rum: {type}",
     "status.createErrorGeneric": "Fel vid skapande av rum.",
@@ -156,6 +161,7 @@ I18n.register('sv', {
     "status.roomFull": "Rummet är fullt (max 8 spelare)!",
 
     /* ---------- Systemmeddelanden i chatten (skickas som nycklar mellan spelarna) ---------- */
+    "sys.roomReopened": "{name} öppnade rummet igen. Statistiken från förra gången finns kvar.",
     "sys.roomCreated": "{name} har skapat rummet.",
     "sys.joined": "{name} har gått med i lobbyn.",
     "sys.joinedWaiting": "{name} har gått med och är med från nästa match.",
@@ -195,6 +201,7 @@ I18n.register('sv', {
     "stats.colLossRate": "% F ↕",
     "stats.backLobby": "Tillbaka till lobbyn 🏠",
     "stats.back": "Tillbaka 🏠",
+    "stats.safariNote": "💾 Safari raderar sparad statistik om du inte har öppnat spelet på 7 dagar. Lägg till spelet på hemskärmen (Dela → Lägg till på hemskärmen) eller i Dock på en Mac (Arkiv → Lägg till i Dock), så sparas den.",
     "stats.empty": "Ingen statistik registrerad ännu.",
 
     /* ---------- Spelbordet ---------- */
@@ -218,7 +225,7 @@ I18n.register('sv', {
     "game.invalidMove": "Ogiltigt drag! Följ nummerordningen (eller använd Joker).",
     "game.notYourTurn": "Det är inte din tur.",
     "game.deckReshuffled": "Draghögen var tom! De kasserade korten blandades om.",
-    "game.selected": "⭐ DIN TUR! Valt kort: {card}. Klicka på (eller dra till) en mitthög ELLER slänghög.",
+    "game.selected": "⭐ DIN TUR!{blitz} Valt kort: {card}. Klicka på (eller dra till) en mitthög ELLER slänghög.",
 
     "hint.button": "💡 Tips",
     "hint.buttonTitle": "Visa ett drag du kan göra",
@@ -234,9 +241,6 @@ I18n.register('sv', {
     "banner.waiting": "⏳ VÄNTAR PÅ TUR: Det är {name}s tur.{blitz}",
     "banner.anotherPlayer": "en annan spelare",
     "banner.blitz": " [Blitz: {s}s]",
-    "blitz.waiting": "⏳ VÄNTAR PÅ TUR: Det är {name}s tur.",
-    "blitz.mine": "⭐ DIN TUR!",
-    "blitz.left": "{base} [Blitz-tid kvar: {s}s]",
 
     "toast.yourTurn": "Din tur!",
     "toast.otherTurn": "{name}s tur",

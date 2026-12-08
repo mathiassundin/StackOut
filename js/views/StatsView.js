@@ -18,12 +18,16 @@ const StatsView = {
     // Single player-statistik (sparad på enheten) eller rumsstatistik (online).
     isLocal: false,
 
-    /* Rumsstatistik (online) eller sparad statistik på den här enheten (single player). */
-    setContext(isLocal) {
+    /*
+     * Rumsstatistik (online) eller sparad statistik på den här enheten (single player).
+     * showStorageNote: tipset om att lägga till spelet på hemskärmen så att Safari inte raderar statistiken.
+     */
+    setContext(isLocal, showStorageNote = false) {
         this.isLocal = isLocal;
         I18n.setText(this.el('stats-title'), isLocal ? 'stats.localTitle' : 'stats.roomTitle');
         I18n.setText(this.el('stats-description'), isLocal ? 'stats.localDesc' : 'stats.roomDesc');
         I18n.setText(this.el('stats-back-btn'), isLocal ? 'stats.back' : 'stats.backLobby');
+        this.el('stats-storage-note').style.display = showStorageNote ? 'block' : 'none';
     },
 
     show() {

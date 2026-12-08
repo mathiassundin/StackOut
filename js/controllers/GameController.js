@@ -22,6 +22,7 @@ const GameController = {
             gameMode: GameModel.gameMode,
             blitzTimeRemaining: GameModel.blitzTimeRemaining,
             canAct: this.canAct(),
+            selectedCard: this.getSelectedCard(),
             soundOn: PreferencesModel.isSoundOn(),
             messyPiles: PreferencesModel.isMessyPiles()
         });
@@ -44,6 +45,13 @@ const GameController = {
             AttentionView.clear();
         }
         this.wasMyTurn = myTurn;
+    },
+
+    /* Det kort jag har valt (visas i bannern), eller null. */
+    getSelectedCard() {
+        const sel = GameModel.state.selectedCard;
+        if (!sel || !this.canAct()) return null;
+        return GameModel.getSelectableCard(SessionModel.myPlayerId, sel.source, sel.index) || null;
     },
 
     /* Ett spel pågår: det finns spelare, ingen har vunnit och spelplanen visas (inte menyn/lobbyn). */
@@ -239,9 +247,8 @@ const GameController = {
         let card = GameModel.getSelectableCard(SessionModel.myPlayerId, source, index);
 
         if (card) {
+            // Bannern visar det valda kortet (se GameView.renderTurnBanner).
             GameModel.selectCard(SessionModel.myPlayerId, source, index);
-            let txt = card.type === 'joker' ? I18n.t('move.joker') : card.value;
-            this.setMessage(I18n.t('game.selected', { card: txt }));
             this.updateUI();
         }
     },
@@ -362,15 +369,7 @@ const GameController = {
         GameModel.blitzTimeRemaining = GameModel.blitzTimeLimit;
         this.blitzTimerInterval = setInterval(() => {
             GameModel.blitzTimeRemaining--;
-            const state = GameModel.state;
-            let currentP = state.players[state.turnIndex];
-
-            if (!state.gameOver && currentP) {
-                let baseTxt = currentP.isBot || state.turnIndex !== SessionModel.myPlayerId
-                    ? I18n.t('blitz.waiting', { name: currentP.name })
-                    : I18n.t('blitz.mine');
-                GameView.setBannerText(I18n.t('blitz.left', { base: baseTxt, s: GameModel.blitzTimeRemaining }));
-            }
+            GameView.updateBlitzTime(GameModel.blitzTimeRemaining);
 
             if (GameModel.blitzTimeRemaining <= 0) {
                 this.stopBlitzTimer();
