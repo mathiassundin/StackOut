@@ -22,7 +22,8 @@ const GameController = {
             gameMode: GameModel.gameMode,
             blitzTimeRemaining: GameModel.blitzTimeRemaining,
             canAct: this.canAct(),
-            soundOn: PreferencesModel.isSoundOn()
+            soundOn: PreferencesModel.isSoundOn(),
+            messyPiles: PreferencesModel.isMessyPiles()
         });
         this.notifyIfTurnStarted();
     },
@@ -62,6 +63,11 @@ const GameController = {
         PreferencesModel.setSoundOn(on);
         if (on) SoundView.unlock();
         GameView.setSoundButton(on);
+    },
+
+    togglePileStyle() {
+        PreferencesModel.setMessyPiles(!PreferencesModel.isMessyPiles());
+        this.updateUI();
     },
 
     /* ---------- Single player ---------- */

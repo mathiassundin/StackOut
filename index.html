@@ -228,62 +228,65 @@
         <h1>StackOut</h1>
     </header>
 
-    <main class="game-container">
-        <div id="connection-notice" class="connection-notice" role="alert" style="display: none;"></div>
-        <div id="turn-banner-box" class="turn-banner-box" role="status">Välkommen! Välj spelläge i menyn.</div>
+    <main id="game-layout" class="game-layout">
+        <div class="game-container">
+            <div id="connection-notice" class="connection-notice" role="alert" style="display: none;"></div>
+            <div id="turn-banner-box" class="turn-banner-box" role="status">Välkommen! Välj spelläge i menyn.</div>
 
-        <section class="section-card">
-            <h2 class="section-title">Motståndare</h2>
-            <div id="opponents-container" class="opponents-grid"></div>
-        </section>
+            <section class="section-card">
+                <h2 class="section-title">Motståndare</h2>
+                <div id="opponents-container" class="opponents-grid"></div>
+            </section>
 
-        <section class="section-card">
-            <h2 class="section-title">Gemensamt Spelbord</h2>
-            <div class="center-info-bar">
-                <span id="round-display" style="color: #38bdf8;">Omgång: 1</span>
-                <span id="deck-count">Draghög: 162</span>
-                <span id="recycle-count" style="color: #94a3b8;">Kasserade: 0</span>
-                <div style="display:flex; gap:0.4rem;">
-                    <button id="sound-toggle-btn" class="btn" style="padding: 0.2rem 0.6rem; min-height: 32px; font-size: 0.9rem; background: #334155;" title="Ljud på – klicka för att stänga av" aria-label="Ljud på – klicka för att stänga av">🔊</button>
-                    <button id="leave-game-btn" class="btn" style="padding: 0.2rem 0.6rem; min-height: 32px; font-size: 0.8rem; background: #b91c1c; display: none;">Lämna</button>
-                    <button id="in-game-menu-btn" class="btn" style="padding: 0.2rem 0.6rem; min-height: 32px; font-size: 0.8rem; display: none;">Meny</button>
+            <section class="section-card">
+                <h2 class="section-title">Gemensamt Spelbord</h2>
+                <div class="center-info-bar">
+                    <span id="round-display" style="color: #38bdf8;">Omgång: 1</span>
+                    <span id="deck-count">Draghög: 162</span>
+                    <span id="recycle-count" style="color: #94a3b8;">Kasserade: 0</span>
+                    <div style="display:flex; gap:0.4rem;">
+                        <button id="pile-style-btn" class="btn" style="padding: 0.2rem 0.6rem; min-height: 32px; font-size: 0.8rem; background: #334155;" aria-pressed="false">Högar: Raka</button>
+                        <button id="sound-toggle-btn" class="btn" style="padding: 0.2rem 0.6rem; min-height: 32px; font-size: 0.9rem; background: #334155;" title="Ljud på – klicka för att stänga av" aria-label="Ljud på – klicka för att stänga av">🔊</button>
+                        <button id="leave-game-btn" class="btn" style="padding: 0.2rem 0.6rem; min-height: 32px; font-size: 0.8rem; background: #b91c1c; display: none;">Lämna</button>
+                        <button id="in-game-menu-btn" class="btn" style="padding: 0.2rem 0.6rem; min-height: 32px; font-size: 0.8rem; display: none;">Meny</button>
+                    </div>
                 </div>
-            </div>
-            <div class="center-piles" id="center-piles-container"></div>
-            <div class="move-log">
-                <div class="move-log-title">Senaste drag</div>
-                <ol id="move-log-list" class="move-log-list"></ol>
-            </div>
-        </section>
+                <div class="center-piles" id="center-piles-container"></div>
+                <div class="move-log">
+                    <div class="move-log-title">Senaste drag</div>
+                    <ol id="move-log-list" class="move-log-list"></ol>
+                </div>
+            </section>
 
-        <section id="local-player-section" class="section-card">
-            <h2 class="section-title">
-                <span id="local-player-name">Din Spelplan (Du)</span>
-                <span id="player-stock-count" style="color:#38bdf8;">Kort kvar: 20</span>
-            </h2>
+            <section id="local-player-section" class="section-card">
+                <h2 class="section-title">
+                    <span id="local-player-name">Din Spelplan (Du)</span>
+                    <span id="player-stock-count" style="color:#38bdf8;">Kort kvar: 20</span>
+                </h2>
 
-            <div class="play-area">
-                <div class="sub-group">
-                    <h3>Min spelhög</h3>
-                    <div style="display: flex; gap: 1rem; align-items: center;">
-                        <div id="player-stock-top" class="card empty-slot">Inget</div>
-                        <div style="font-size: 0.75rem; color: #94a3b8;">Klicka eller dra för att spela kortet från starthögen.</div>
+                <div class="play-area">
+                    <div class="sub-group">
+                        <h3>Min spelhög</h3>
+                        <div style="display: flex; gap: 1rem; align-items: center;">
+                            <div id="player-stock-top" class="card empty-slot">Inget</div>
+                            <div style="font-size: 0.75rem; color: #94a3b8;">Klicka eller dra för att spela kortet från starthögen.</div>
+                        </div>
+                    </div>
+
+                    <div class="sub-group">
+                        <h3>Dina 4 Slänghögar (Avsluta turen här)</h3>
+                        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;" id="player-discards-container"></div>
                     </div>
                 </div>
 
-                <div class="sub-group">
-                    <h3>Dina 4 Slänghögar (Avsluta turen här)</h3>
-                    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;" id="player-discards-container"></div>
+                <div class="sub-group" style="margin-top: 0.75rem;">
+                    <h3>Din Hand</h3>
+                    <div class="hand-container" id="player-hand-container"></div>
                 </div>
-            </div>
+            </section>
+        </div>
 
-            <div class="sub-group" style="margin-top: 0.75rem;">
-                <h3>Din Hand</h3>
-                <div class="hand-container" id="player-hand-container"></div>
-            </div>
-        </section>
-
-        <section class="chat-section" id="game-chat-section" style="display: none;">
+        <section class="chat-section game-chat-section" id="game-chat-section" style="display: none;">
             <h3 style="font-size: 0.9rem; color: #38bdf8; text-align: left;">Spelchat</h3>
             <div id="game-chat-messages" class="chat-messages"></div>
             <div class="chat-input-row" style="margin-top:0.3rem;">

@@ -152,12 +152,45 @@ summary {
     border-color: #4ade80 !important;
 }
 
-.game-container {
+/* Spelplanen i en kolumn; spelchatten hamnar under (mobil) eller till höger (desktop). */
+.game-layout {
     max-width: 960px;
     margin: 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+}
+
+.game-container {
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 1rem;
+}
+
+.chat-section.game-chat-section {
+    margin-top: 0;
+}
+
+@media (min-width: 1024px) {
+    .game-layout.with-chat {
+        max-width: calc(960px + 1rem + 300px);
+        grid-template-columns: minmax(0, 1fr) 300px;
+    }
+
+    /* Chatten följer med när man skrollar och fyller höjden i stället för att vara 120px hög. */
+    .game-layout.with-chat .game-chat-section {
+        position: sticky;
+        top: 1rem;
+        height: min(640px, calc(100vh - 2rem));
+    }
+
+    .game-layout.with-chat .game-chat-section .chat-messages {
+        flex: 1;
+        min-height: 0;
+        height: auto;
+    }
 }
 
 .section-card {
@@ -330,6 +363,13 @@ button.btn:disabled { background-color: #475569; cursor: not-allowed; opacity: 0
     padding: 0.6rem;
     border-radius: 8px;
     transition: all 0.3s;
+}
+
+.opp-heading {
+    font-size: 0.7rem;
+    color: #94a3b8;
+    font-weight: bold;
+    margin-bottom: 3px;
 }
 
 .opponent-card.active-turn {
@@ -541,6 +581,33 @@ input[type="text"], select {
 
 .lobby-remove-btn:hover {
     background: #334155;
+}
+
+/* ---------- Högar ---------- */
+/* Varje öppen hög (mitthögar och slänghögar) ligger i en .pile. Med "stökiga högar"
+   får korten en egen vridning/förskjutning och några av korten under syns. */
+.pile {
+    position: relative;
+    display: inline-flex;
+}
+
+.messy-piles .pile {
+    margin: 4px;
+}
+
+.card.pile-tilt,
+.card.pile-under {
+    rotate: var(--tilt-r, 0deg);
+    translate: var(--tilt-x, 0px) var(--tilt-y, 0px);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
+}
+
+.card.pile-under {
+    position: absolute;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+    cursor: default;
 }
 
 /* ---------- Dra-och-släpp ---------- */

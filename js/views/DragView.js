@@ -95,13 +95,18 @@ const DragView = {
         const d = this.drag;
         if (!this.handlers.canDrag(d.source, d.index)) return false;
 
-        const rect = d.el.getBoundingClientRect();
+        // Ett snett kort (stökig hög) har en större ram än själva kortet: utgå från kortets
+        // egen storlek, centrerad där det ligger.
+        const box = d.el.getBoundingClientRect();
+        const w = d.el.offsetWidth || box.width;
+        const h = d.el.offsetHeight || box.height;
+        const rect = { left: box.left + (box.width - w) / 2, top: box.top + (box.height - h) / 2, width: w, height: h };
         const ghost = d.el.cloneNode(true);
         ghost.removeAttribute('id');
         ghost.removeAttribute('data-slot');
         ghost.removeAttribute('data-drag-source');
         ghost.removeAttribute('data-drop');
-        ghost.classList.remove('selected', 'card-deal', 'card-highlight-target', 'drop-valid', 'drop-hover');
+        ghost.classList.remove('selected', 'card-deal', 'card-highlight-target', 'drop-valid', 'drop-hover', 'pile-tilt');
         ghost.classList.add('drag-ghost');
         ghost.style.left = rect.left + 'px';
         ghost.style.top = rect.top + 'px';

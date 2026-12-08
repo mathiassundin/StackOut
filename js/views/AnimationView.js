@@ -120,7 +120,13 @@ const AnimationView = {
                 return;
             }
 
-            const to = targetEl.getBoundingClientRect();
+            // Ligger målkortet snett (stökig hög) är ramen större än kortet: använd kortets
+            // egen storlek, centrerad i ramen, och låt det flygande kortet vrida sig på plats.
+            const box = targetEl.getBoundingClientRect();
+            const w = targetEl.offsetWidth || box.width;
+            const h = targetEl.offsetHeight || box.height;
+            const to = { left: box.left + (box.width - w) / 2, top: box.top + (box.height - h) / 2, width: w, height: h };
+            const tilt = targetEl.style.getPropertyValue('--tilt-r').trim() || '0deg';
             if (to.width === 0 || from.width === 0) {
                 land();
                 return;
@@ -148,9 +154,9 @@ const AnimationView = {
             const scale = Math.max(0.5, Math.min(1.2, Math.min(from.width / to.width, from.height / to.height)));
 
             const anim = ghost.animate([
-                { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, opacity: 0.85 },
-                { transform: 'translate(0, 0) scale(1.08)', opacity: 1, offset: 0.85 },
-                { transform: 'translate(0, 0) scale(1)', opacity: 1 }
+                { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, rotate: '0deg', opacity: 0.85 },
+                { transform: 'translate(0, 0) scale(1.08)', rotate: tilt, opacity: 1, offset: 0.85 },
+                { transform: 'translate(0, 0) scale(1)', rotate: tilt, opacity: 1 }
             ], {
                 duration: this.FLIGHT_MS,
                 delay: flightNo * this.STAGGER_MS,

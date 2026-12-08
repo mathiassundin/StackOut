@@ -32,6 +32,7 @@
         onOpenMenu: () => SetupController.openSetup(),
         onReturnToLobbyFromWin: () => NetworkController.returnToLobbyFromWin(),
         onToggleSound: () => GameController.toggleSound(),
+        onTogglePileStyle: () => GameController.togglePileStyle(),
         onSelectCard: (source, index) => GameController.selectCard(source, index),
         onPlayToCenter: (index) => GameController.playToCenter(index),
         onOwnDiscard: (index) => GameController.clickOwnDiscard(index)

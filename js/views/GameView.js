@@ -14,6 +14,11 @@ const GameView = {
     // Hur många kort handen hade vid förra omritningen (för utdelningsanimationen).
     handTrack: { gameId: null, player: null, size: 0 },
     toastTimer: null,
+    // Stökiga högar (spelarens egen inställning) och vilket spel vridningarna hör till.
+    messyPiles: false,
+    pileSeed: '',
+    // Så många kort under det översta syns i en stökig hög.
+    PILE_DEPTH: 3,
 
     el(id) {
         return document.getElementById(id);
@@ -24,6 +29,7 @@ const GameView = {
         this.el('leave-game-btn').onclick = () => handlers.onLeaveGame();
         this.el('in-game-menu-btn').onclick = () => handlers.onOpenMenu();
         this.el('sound-toggle-btn').onclick = () => handlers.onToggleSound();
+        this.el('pile-style-btn').onclick = () => handlers.onTogglePileStyle();
         this.el('player-stock-top').onclick = () => handlers.onSelectCard('stock', 0);
         document.querySelector('[data-action="return-to-lobby-from-win"]').onclick = () => handlers.onReturnToLobbyFromWin();
     },
@@ -67,12 +73,23 @@ const GameView = {
         btn.setAttribute('aria-label', btn.title);
     },
 
+    setPileStyleButton(messy) {
+        const btn = this.el('pile-style-btn');
+        btn.textContent = messy ? 'Högar: Stökiga' : 'Högar: Raka';
+        btn.title = messy
+            ? 'Korten i högarna ligger huller om buller – klicka för raka högar'
+            : 'Korten i högarna ligger perfekt staplade – klicka för stökiga högar';
+        btn.setAttribute('aria-pressed', messy ? 'true' : 'false');
+    },
+
     showGameChat() {
         this.el('game-chat-section').style.display = 'flex';
+        this.el('game-layout').classList.add('with-chat');
     },
 
     hideGameChat() {
         this.el('game-chat-section').style.display = 'none';
+        this.el('game-layout').classList.remove('with-chat');
     },
 
     confirmLeave() {
@@ -120,7 +137,7 @@ const GameView = {
     },
 
     /*
-     * vm = { state, myPlayerId, gameType, hasLeftGame, gameMode, blitzTimeRemaining, canAct, soundOn }
+     * vm = { state, myPlayerId, gameType, hasLeftGame, gameMode, blitzTimeRemaining, canAct, soundOn, messyPiles }
      */
     render(vm) {
         const { state, myPlayerId, hasLeftGame, gameMode, blitzTimeRemaining, canAct } = vm;
@@ -137,6 +154,10 @@ const GameView = {
         this.setMenuButtonVisible(state.gameOver);
         this.setLeaveButtonVisible(!state.gameOver && !hasLeftGame && state.players.length > 0);
         this.setSoundButton(vm.soundOn);
+        this.messyPiles = !!vm.messyPiles;
+        this.pileSeed = String(state.gameId || '');
+        document.body.classList.toggle('messy-piles', this.messyPiles);
+        this.setPileStyleButton(this.messyPiles);
 
         let user = state.players[myPlayerId] || { name: 'Du', stock: [], discards: [[],[],[],[]], hand: [] };
         this.el('local-player-name').textContent = 'Din Spelplan (' + user.name + ')';
@@ -188,6 +209,50 @@ const GameView = {
         return html + '</div>';
     },
 
+    /* ---------- Högar (raka eller stökiga) ---------- */
+
+    /* Ett tal 0..1 som alltid blir detsamma för samma text, så att ett kort ligger kvar
+       likadant i högen vid varje omritning och hos samma spelare. */
+    seededRandom(text) {
+        let h = 2166136261;
+        for (let i = 0; i < text.length; i++) {
+            h ^= text.charCodeAt(i);
+            h = Math.imul(h, 16777619);
+        }
+        h ^= h >>> 16;
+        h = Math.imul(h, 0x85ebca6b);
+        h ^= h >>> 13;
+        h = Math.imul(h, 0xc2b2ae35);
+        h ^= h >>> 16;
+        return (h >>> 0) / 4294967296;
+    },
+
+    /* Vridning och förskjutning för kort nummer `depth` (räknat från botten) i en hög. */
+    tiltStyle(slot, depth, mini) {
+        const maxRot = mini ? 8 : 10;
+        const maxOff = mini ? 3 : 5;
+        const key = `${this.pileSeed}|${slot}|${depth}|`;
+        const spread = (n, max) => ((this.seededRandom(key + n) * 2 - 1) * max).toFixed(1);
+        return `--tilt-r:${spread('r', maxRot)}deg;--tilt-x:${spread('x', maxOff)}px;--tilt-y:${spread('y', maxOff)}px;`;
+    },
+
+    /* Klass och stil för det översta kortet i en hög. */
+    topTilt(hog, slot, mini) {
+        if (!this.messyPiles || hog.length === 0) return { cls: '', style: '' };
+        return { cls: 'pile-tilt', style: this.tiltStyle(slot, hog.length - 1, mini) };
+    },
+
+    /* Korten närmast under det översta, som sticker fram i en stökig hög. */
+    pileUnderHTML(hog, slot, mini) {
+        if (!this.messyPiles || hog.length < 2) return '';
+        let html = '';
+        for (let i = Math.max(0, hog.length - 1 - this.PILE_DEPTH); i < hog.length - 1; i++) {
+            const card = hog[i];
+            html += `<div class="card pile-under ${mini ? 'mini-card' : ''} ${CardRenderer.getCardClass(card)}" style="${this.tiltStyle(slot, i, mini)}" aria-hidden="true">${CardRenderer.renderCardHTML(card)}</div>`;
+        }
+        return html;
+    },
+
     renderOpponents(state, myPlayerId) {
         let oppContainer = this.el('opponents-container');
         oppContainer.innerHTML = '';
@@ -215,10 +280,15 @@ const GameView = {
             let discardsHTML = '';
             opp.discards.forEach((hog, dIdx) => {
                 let topCard = hog.length > 0 ? hog[hog.length - 1] : null;
+                const slot = `p${i}-discard-${dIdx}`;
+                const tilt = this.topTilt(hog, slot, true);
                 discardsHTML += `
                     <div class="discard-wrapper">
-                        <div class="card mini-card ${CardRenderer.getCardClass(topCard)}" data-slot="p${i}-discard-${dIdx}">
-                            ${CardRenderer.renderCardHTML(topCard, 'Släng ' + (dIdx + 1))}
+                        <div class="pile">
+                            ${this.pileUnderHTML(hog, slot, true)}
+                            <div class="card mini-card ${CardRenderer.getCardClass(topCard)} ${tilt.cls}" style="${tilt.style}" data-slot="${slot}">
+                                ${CardRenderer.renderCardHTML(topCard)}
+                            </div>
                         </div>
                         <div class="discard-stack-count">${hog.length} st</div>
                         ${this.historyChipsHTML(hog, '0.6rem', '1px 3px', '80px', '3px')}
@@ -240,13 +310,17 @@ const GameView = {
                 </div>
                 <div style="display:flex; gap:0.5rem; justify-content:space-between; align-items:flex-start; margin-bottom:0.4rem;">
                     <div style="display:flex; flex-direction:column; align-items:center;">
-                        <div style="font-size:0.75rem; margin-bottom:2px; font-weight:bold; color:#38bdf8;">Kort kvar: ${opp.stock.length}</div>
+                        <div class="opp-heading">Starthög</div>
                         <div class="card mini-card ${CardRenderer.getCardClass(topStock)}" data-slot="p${i}-stock">
-                            ${CardRenderer.renderCardHTML(topStock, 'Starthög')}
+                            ${CardRenderer.renderCardHTML(topStock)}
                         </div>
+                        <div class="discard-stack-count" style="color:#38bdf8; font-weight:bold;">${opp.stock.length} kvar</div>
                     </div>
-                    <div style="display:flex; gap:0.3rem;">
-                        ${discardsHTML}
+                    <div style="display:flex; flex-direction:column; align-items:center;">
+                        <div class="opp-heading">Slänghögar</div>
+                        <div style="display:flex; gap:0.3rem;">
+                            ${discardsHTML}
+                        </div>
                     </div>
                 </div>
                 <div data-slot="p${i}-hand" style="background: rgba(15, 23, 42, 0.6); padding: 0.3rem; border-radius: 6px; border: 1px solid #1e293b; display: flex; align-items: center; gap: 0.3rem;">
@@ -265,13 +339,21 @@ const GameView = {
         centerContainer.innerHTML = '';
         state.centerPiles.forEach((hog, index) => {
             let topCard = hog.length > 0 ? hog[hog.length - 1] : null;
+            const slot = `center-${index}`;
+            const tilt = this.topTilt(hog, slot, false);
             let btn = document.createElement('button');
-            btn.className = `card ${topCard ? CardRenderer.getCardClass(topCard) : 'empty-slot'}`;
-            btn.dataset.slot = `center-${index}`;
-            btn.dataset.drop = `center-${index}`;
+            btn.className = `card ${topCard ? CardRenderer.getCardClass(topCard) : 'empty-slot'} ${tilt.cls}`;
+            btn.style.cssText = tilt.style;
+            btn.dataset.slot = slot;
+            btn.dataset.drop = slot;
             btn.onclick = () => this.handlers.onPlayToCenter(index);
             btn.innerHTML = topCard ? CardRenderer.renderCardHTML(topCard, 'Hög ' + (index + 1)) : '<span class="card-label">Hög ' + (index + 1) + '</span>';
-            centerContainer.appendChild(btn);
+
+            let pile = document.createElement('div');
+            pile.className = 'pile';
+            pile.innerHTML = this.pileUnderHTML(hog, slot, false);
+            pile.appendChild(btn);
+            centerContainer.appendChild(pile);
         });
     },
 
@@ -294,17 +376,22 @@ const GameView = {
             let topCard = hog.length > 0 ? hog[hog.length - 1] : null;
             let isSel = state.selectedCard && state.selectedCard.source === 'discard' && state.selectedCard.index === index;
 
+            const slot = `p${myPlayerId}-discard-${index}`;
+            const tilt = this.topTilt(hog, slot, false);
             let wrap = document.createElement('div');
             wrap.className = 'discard-wrapper';
             wrap.innerHTML = `
-                <div class="card ${CardRenderer.getCardClass(topCard)} ${isSel ? 'selected' : ''}">
-                    ${CardRenderer.renderCardHTML(topCard, 'Släng ' + (index + 1))}
+                <div class="pile">
+                    ${this.pileUnderHTML(hog, slot, false)}
+                    <div class="card ${CardRenderer.getCardClass(topCard)} ${isSel ? 'selected' : ''} ${tilt.cls}" style="${tilt.style}">
+                        ${CardRenderer.renderCardHTML(topCard, 'Släng ' + (index + 1))}
+                    </div>
                 </div>
                 <div class="discard-stack-count">${hog.length} kort</div>
                 ${this.historyChipsHTML(hog, '0.65rem', '1px 4px', '75px', '4px')}
             `;
-            const cardEl = wrap.firstElementChild;
-            cardEl.dataset.slot = `p${myPlayerId}-discard-${index}`;
+            const cardEl = wrap.querySelector('.pile > .card:not(.pile-under)');
+            cardEl.dataset.slot = slot;
             cardEl.dataset.drop = `discard-${index}`;
             this.setDragSource(cardEl, canAct && topCard ? `discard-${index}` : null);
             cardEl.onclick = () => this.handlers.onOwnDiscard(index);
