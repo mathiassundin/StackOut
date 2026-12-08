@@ -59,11 +59,11 @@ const SessionModel = {
         return free || Config.PLAYER_COLORS[newId % Config.PLAYER_COLORS.length];
     },
 
-    /* Värd: ett botnamn som ingen i lobbyn har. */
+    /* Värd: ett slumpat botnamn som ingen i lobbyn har. */
     nextFreeBotName() {
         const used = this.connectedPlayersList.map(p => p.name.toLowerCase());
-        const free = Config.BOT_NAMES.map(n => `${n}(bot)`).find(n => !used.includes(n.toLowerCase()));
-        return free || null;
+        const free = Config.BOT_NAMES.map(n => `${n}(bot)`).filter(n => !used.includes(n.toLowerCase()));
+        return free.length > 0 ? free[Math.floor(Math.random() * free.length)] : null;
     },
 
     /* Den egna spelaren i lobbylistan. */

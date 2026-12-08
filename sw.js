@@ -47,12 +47,14 @@ const PRECACHE = [
     'js/views/ChatView.js',
     'js/views/AttentionView.js',
     'js/views/UpdateView.js',
+    'js/views/EffectsView.js',
     'js/controllers/GameController.js',
     'js/controllers/SetupController.js',
     'js/controllers/NetworkController.js',
     'js/controllers/StatsController.js',
     'js/controllers/ChatController.js',
-    'js/controllers/VersionController.js'
+    'js/controllers/VersionController.js',
+    'js/controllers/ConsoleController.js'
 ];
 
 self.addEventListener('install', (event) => {

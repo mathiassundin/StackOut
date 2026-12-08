@@ -71,6 +71,8 @@
     });
 
     AttentionView.init();
+    // Hälsning och roliga kommandon i konsolen (F12).
+    ConsoleController.init();
 
     window.onload = () => {
         SetupController.openSetup();
