@@ -54,6 +54,57 @@ summary {
     color: #38bdf8;
 }
 
+/* Spelguiden i startmenyn */
+details.guide {
+    text-align: left;
+    margin-bottom: 0.75rem;
+}
+
+.guide-body {
+    padding-top: 0.5rem;
+    font-size: 0.82rem;
+    line-height: 1.45;
+    color: #cbd5e1;
+}
+
+.guide-body strong {
+    color: #f8fafc;
+}
+
+.guide-lead {
+    font-size: 0.9rem;
+    margin-bottom: 0.25rem;
+}
+
+.guide-body h4 {
+    font-size: 0.8rem;
+    color: #38bdf8;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin: 0.75rem 0 0.3rem;
+}
+
+.guide-body ul,
+.guide-body ol {
+    margin-left: 1.2rem;
+}
+
+.guide-body li {
+    margin-bottom: 0.25rem;
+}
+
+.guide-body kbd {
+    display: inline-block;
+    padding: 0 0.35rem;
+    border: 1px solid #475569;
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    background: #0f172a;
+    font-family: inherit;
+    font-size: 0.75rem;
+    color: #f8fafc;
+}
+
 /* Modal Overlay */
 .modal-overlay {
     position: fixed;

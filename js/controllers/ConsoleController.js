@@ -85,11 +85,12 @@ const ConsoleController = {
             regler() {
                 console.log('%c📖 Regler i korthet', self.STYLE_TITLE);
                 [
-                    'Mål: töm din spelhög först.',
-                    'Bygg de fyra mitthögarna från 1 till 12. En full hög (12) kasseras.',
-                    'Jokrar kan ersätta vilket nummer som helst.',
-                    'Avsluta turen genom att lägga ett handkort på en av dina fyra slänghögar.',
-                    'Har du spelat ut hela handen får du fem nya kort.'
+                    'Mål: bli först med att tömma din spelhög.',
+                    'Turen börjar med att handen fylls på till 5 kort.',
+                    'Bygg de fyra mitthögarna i ordning från 1 till 12. En hög som når 12 tas bort.',
+                    'Spela från spelhögen, handen och översta kortet på dina slänghögar.',
+                    'Jokrar kan användas som vilken siffra som helst.',
+                    'Avsluta turen genom att lägga ett handkort på en av dina fyra slänghögar.'
                 ].forEach(line => console.log('%c• ' + line, self.STYLE_TEXT));
                 return '📖';
             },
