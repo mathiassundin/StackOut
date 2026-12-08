@@ -74,13 +74,35 @@ const SessionModel = {
         return this.connectedPlayersList.find(p => p.peerId === this.myPeerId);
     },
 
+    ROOM_CODE_CHARS: "ABCDEFGHJKLMNPQRSTUVWXYZ23456789",
+
     generateRoomCode() {
-        const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        const chars = this.ROOM_CODE_CHARS;
         let code = "";
         for (let i = 0; i < 5; i++) {
             code += chars.charAt(Math.floor(Math.random() * chars.length));
         }
         return code;
+    },
+
+    /*
+     * Rumskoden som matchen flyttar till om värden försvinner. Den räknas fram ur den gamla
+     * koden, så att alla i rummet (och värden, om den kommer tillbaka) hittar dit utan att
+     * någon behöver berätta det.
+     */
+    successorRoomCode(code) {
+        const text = 'stackout-next:' + code;
+        let h = 0x811c9dc5;
+        for (let i = 0; i < text.length; i++) {
+            h ^= text.charCodeAt(i);
+            h = Math.imul(h, 0x01000193) >>> 0;
+        }
+        let next = "";
+        for (let i = 0; i < 5; i++) {
+            next += this.ROOM_CODE_CHARS.charAt(h & 31);
+            h >>>= 5;
+        }
+        return next;
     },
 
     generateToken() {

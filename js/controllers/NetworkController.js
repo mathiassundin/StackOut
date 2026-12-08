@@ -9,6 +9,12 @@
  * Tappar gästen anslutningen mitt i ett spel håller värden platsen i REJOIN_GRACE_MS,
  * och gästen försöker automatiskt ansluta igen med nyckeln. Nyckeln sparas även i
  * sessionStorage så att det fungerar om mobilen laddar om fliken.
+ *
+ * Flytt av värdskapet: försvinner värden mitt i en match (stänger fliken, laddar om, tappar
+ * nätet eller klickar "Lämna") tar en av gästerna över som värd och matchen fortsätter i ett
+ * nytt rum. Den nya koden räknas fram ur den gamla (SessionModel.successorRoomCode), så alla
+ * hittar dit utan att någon behöver berätta den. Gästerna går med igen med sina namn. Kommer den
+ * gamla värden tillbaka letar den upp det nya rummet och fortsätter där som vanlig spelare.
  */
 const NetworkController = {
     // Hur länge en gäst väntar på svar från värden innan försöket avbryts.
@@ -17,9 +23,11 @@ const NetworkController = {
     RECONNECT_DELAY_MS: 3000,
     // Hur länge värden håller platsen åt en gäst som tappat anslutningen mitt i ett spel.
     REJOIN_GRACE_MS: 60000,
-    // Gästen försöker återansluta så här ofta och så många gånger (totalt kortare än värdens väntetid).
+    // Gästen försöker återansluta så här ofta och så många gånger. Det är lite längre än värdens
+    // väntetid: tappar värden nätet dröjer det upp till en minut innan PeerJS-servern släpper värden
+    // och gästerna kan se att den är borta (och flytta matchen).
     REJOIN_RETRY_MS: 4000,
-    REJOIN_ATTEMPTS: 13,
+    REJOIN_ATTEMPTS: 20,
     // Livstecken: värden skickar PING, gästen svarar PONG. Efter så många missade
     // intervall i rad räknas anslutningen som död, även om WebRTC inte har märkt det.
     HEARTBEAT_MS: 5000,
@@ -37,6 +45,41 @@ const NetworkController = {
     // Gäst: så länge väntar vi på att värden ska börja visa matchen.
     SPECTATE_TIMEOUT_MS: 5000,
     spectateTimer: null,
+
+    // Flytt av värdskapet (se kommentaren överst). false stänger av funktionen helt.
+    HOST_MIGRATION_ENABLED: true,
+    // Så många gånger i rad ska PeerJS-servern ha svarat att värden inte finns innan matchen flyttas.
+    MIGRATE_AFTER_UNAVAILABLE: 2,
+    // Gästerna försöker bli ny värd i turordning: nummer n väntar n gånger så här länge.
+    MIGRATION_CLAIM_STAGGER_MS: 8000,
+    MIGRATION_CLAIM_TIMEOUT_MS: 10000,
+    // Så många försök (med REJOIN_RETRY_MS emellan) att ansluta till den nya värden.
+    MIGRATION_ATTEMPTS: 15,
+    // Ny värd: så länge får spelarna på sig att hitta till det nya rummet innan deras tur hoppas över.
+    MIGRATION_SETTLE_MS: 20000,
+    // Leta efter ett rum som matchen har flyttat till: så länge väntar vi på svar, och så ofta
+    // letar en värd vars alla spelare är borta.
+    MOVED_ROOM_TIMEOUT_MS: 9000,
+    PROBE_INTERVAL_MS: 5000,
+    // Gäst: pågående flytt, { from, to, oldHostName, hostLeft, canClaim, claimAt, claiming }.
+    migration: null,
+    // Gäst: så många gånger i rad har servern svarat att värden inte finns.
+    unavailableCount: 0,
+    // Gäst: rummet som vi försöker återansluta till, och hur många försök som har gjorts.
+    rejoinRoom: null,
+    rejoinAttemptNo: 0,
+    // Gäst: försöker följa med till en ny värd utan att ha en plats i matchen (åskådare, väntande).
+    rejoinAsFollower: false,
+    // Gäst: värdens inställningar och om en match pågick, enligt värdens senaste besked.
+    lastHostSettings: null,
+    lastMatchInProgress: false,
+    // Ny värd: timer som hoppar över spelare som inte har hittat hit.
+    migrationSettleTimer: null,
+    // Värd vars spelare är borta: letar efter den nya värden.
+    probeBusy: false,
+    probeTimer: null,
+    // "Tillbaka till matchen": letar efter matchen hos en ny värd.
+    searchingMovedRoom: false,
 
     joinTimeout: null,
     reconnectTimer: null,
@@ -94,7 +137,7 @@ const NetworkController = {
                 if (reopen) StatsModel.restoreHostRoomStats(reopen, nick);
                 else StatsModel.initOnlinePlayers([nick]);
                 // Det här är nu värdens förra rum (som kan öppnas igen senare).
-                StatsModel.saveHostRoom(id);
+                StatsModel.saveHostRoom(id, nick, false);
 
                 SetupView.showHostLobby(id);
 
@@ -194,6 +237,8 @@ const NetworkController = {
 
     handleGuestDisconnected(conn) {
         const S = SessionModel;
+        // Värden har gått över till en ny värd som gäst; de gamla anslutningarna stängs.
+        if (!S.isHost) return;
         // Spelaren identifieras via anslutningen (inte peer-id): samma gäst kan ha haft flera
         // anslutningar, t.ex. efter "namnet är upptaget", och då ska bara rätt spelare tas bort.
         let leftPlayer = S.findPlayerByConnection(conn);
@@ -442,7 +487,13 @@ const NetworkController = {
         // Fel som "rummet finns inte" skickas av PeerJS på Peer-objektet, inte på anslutningen.
         // Under återanslutning ignoreras de: nästa försök görs ändå efter en stund.
         peer.on('error', (err) => {
-            if (SessionModel.peer !== peer || !SessionModel.pendingJoin) return;
+            if (SessionModel.peer !== peer) return;
+            // Under återanslutning: servern svarar att värden (eller den nya värden) inte finns.
+            if (err.type === 'peer-unavailable' && SessionModel.rejoining) {
+                this.onRejoinTargetUnavailable(this.unavailablePeerId(err));
+                return;
+            }
+            if (!SessionModel.pendingJoin) return;
             if (err.type === 'peer-unavailable') {
                 this.failJoin('status.roomNotFound', { room: SessionModel.currentRoomId });
             } else if (this.SERVER_ERROR_TYPES.includes(err.type)) {
@@ -496,6 +547,11 @@ const NetworkController = {
             this.startRejoin();
             return;
         }
+        // Åskådare och gäster som väntar på nästa match följer med om matchen flyttar.
+        if (this.canFollowMigration()) {
+            this.startRejoin(true);
+            return;
+        }
 
         GameController.stopBlitzTimer();
         SetupView.setStatus('status.hostLeftRoom');
@@ -507,16 +563,27 @@ const NetworkController = {
 
     /* ---------- Återanslutning (gäst) ---------- */
 
-    startRejoin() {
+    /*
+     * asFollower: åskådare eller gäst som väntar på nästa match (har ingen plats att ta tillbaka,
+     * men följer med om matchen flyttar). migrateNow: värden lämnade själv, så matchen flyttas direkt.
+     */
+    startRejoin(asFollower = false, migrateNow = false) {
         const S = SessionModel;
         if (S.rejoining) return;
         S.rejoining = true;
         S.awaitingHost = false;
+        this.rejoinAsFollower = asFollower;
+        this.migration = null;
+        this.unavailableCount = 0;
+        this.rejoinRoom = S.currentRoomId;
+        this.rejoinAttemptNo = 0;
         this.rejoinAttemptsLeft = this.REJOIN_ATTEMPTS;
         GameController.stopBlitzTimer();
         GameView.setConnectionNotice(I18n.t('notice.reconnecting'));
+        if (SetupView.isModalVisible() && SetupView.isLobbyVisible()) SetupView.setStatus('notice.reconnecting');
         GameController.updateUI();
-        this.attemptRejoin();
+        if (migrateNow) this.beginMigration(true);
+        else this.attemptRejoin();
     },
 
     attemptRejoin() {
@@ -525,8 +592,14 @@ const NetworkController = {
         this.rejoinTimer = null;
         if (!S.rejoining) return;
 
+        // Vi försöker just bli ny värd: vänta på svaret.
+        if (this.migration && this.migration.claiming) {
+            this.rejoinTimer = setTimeout(() => this.attemptRejoin(), this.REJOIN_RETRY_MS);
+            return;
+        }
         if (this.rejoinAttemptsLeft <= 0) {
-            this.giveUpRejoin('status.rejoinFailed');
+            this.giveUpRejoin(this.migration ? 'status.migrationFailed'
+                : (this.rejoinAsFollower ? 'status.hostLeftRoom' : 'status.rejoinFailed'));
             return;
         }
         const firstAttempt = this.rejoinAttemptsLeft === this.REJOIN_ATTEMPTS;
@@ -540,13 +613,27 @@ const NetworkController = {
         }
 
         const attemptId = ++this.rejoinAttemptId;
+        const attemptNo = this.rejoinAttemptNo++;
         try {
             // En peer som inte ens hann öppnas vid förra försöket ersätts med en ny.
             const stuck = !firstAttempt && S.peer && !S.peer.open;
             const peer = this.ensureGuestPeer(stuck);
             const go = () => {
                 if (!S.rejoining || S.peer !== peer || attemptId !== this.rejoinAttemptId) return;
-                this.openHostConnection(peer, S.currentRoomId, () => ({ type: 'REJOIN', token: S.rejoinToken, peerId: peer.id }));
+                // Under en flytt ansluter vi till den nya värden och berättar vem vi är.
+                const m = this.migration;
+                const room = this.rejoinRoom || S.currentRoomId;
+                // Varannan gång provar vi också rummet som matchen flyttar till: har någon annan redan
+                // sett att värden är borta och tagit över hittar vi dit direkt. Den som står först i
+                // kön för att bli värd provar bara det gamla rummet, så att den märker snabbare att
+                // värden är borta.
+                const trySuccessor = !m && this.HOST_MIGRATION_ENABLED && attemptNo % 2 === 1 && this.myMigrationRank() !== 0;
+                if (m || trySuccessor) {
+                    const to = m ? m.to : S.successorRoomCode(room);
+                    this.openHostConnection(peer, to, () => ({ type: 'MIGRATE_REJOIN', name: SetupView.getNickname(), peerId: peer.id, from: room }));
+                } else {
+                    this.openHostConnection(peer, room, () => ({ type: 'REJOIN', token: S.rejoinToken, peerId: peer.id }));
+                }
             };
             if (peer.open) go();
             else peer.once('open', go);
@@ -559,6 +646,10 @@ const NetworkController = {
         SessionModel.rejoining = false;
         clearTimeout(this.rejoinTimer);
         this.rejoinTimer = null;
+        this.migration = null;
+        this.unavailableCount = 0;
+        this.rejoinAsFollower = false;
+        this.rejoinRoom = null;
         GameView.setConnectionNotice(null);
     },
 
@@ -582,6 +673,10 @@ const NetworkController = {
 
     handleRejoinAccepted(data) {
         const S = SessionModel;
+        // rejoinToken: svaret kommer från en ny värd (matchen har flyttat) med en ny nyckel.
+        const movedTo = data.rejoinToken ? data.newHost : null;
+        if (data.rejoinToken) S.rejoinToken = data.rejoinToken;
+        if (data.settings) this.lastHostSettings = data.settings;
         this.finishRejoin();
         this.joinSucceeded();
         S.isHost = false;
@@ -589,7 +684,9 @@ const NetworkController = {
         S.awaitingHost = false;
         S.hasLeftGame = false;
         S.isMyReadyStatus = false;
+        S.spectating = false;
         this.startHeartbeat();
+        this.syncRoomInAddress();
 
         // Lobbyn förbereds bakom spelet så att "Tillbaka till lobby" fungerar efter spelet.
         if (data.settings) {
@@ -616,13 +713,557 @@ const NetworkController = {
             if (typeof data.blitzTimeRemaining === 'number') GameModel.blitzTimeRemaining = data.blitzTimeRemaining;
             GameController.updateUI();
         }
-        GameView.showToast(I18n.t('toast.rejoined'));
+        GameView.showToast(movedTo ? I18n.t('toast.newHost', { name: movedTo }) : I18n.t('toast.rejoined'));
     },
 
     saveMySeat() {
         const S = SessionModel;
         if (!S.rejoinToken) return;
         S.saveSeat({ room: S.currentRoomId, name: SetupView.getNickname(), token: S.rejoinToken });
+    },
+
+    /* ---------- Flytt av värdskapet ---------- */
+
+    /* Gäst: följ med till en ny värd utan egen plats (åskådare, eller väntar på nästa match i lobbyn). */
+    canFollowMigration() {
+        const S = SessionModel;
+        if (!this.HOST_MIGRATION_ENABLED || !S.rejoinToken) return false;
+        return S.spectating || (SetupView.isModalVisible() && SetupView.isLobbyVisible() && this.lastMatchInProgress);
+    },
+
+    /* PeerJS-felet "Could not connect to peer XXXXX": rumskoden som inte fanns. */
+    unavailablePeerId(err) {
+        const match = /peer\s+(\S+)\s*$/.exec(String((err && err.message) || ''));
+        return match ? match[1] : null;
+    },
+
+    /*
+     * Gäst under återanslutning: servern svarade att rummet inte finns. Svarar den så om värden
+     * flera gånger i rad är värden borta, och matchen flyttas. Under en flytt betyder svaret att
+     * den nya värden inte finns än; då kan det vara vår tur att bli värd.
+     */
+    onRejoinTargetUnavailable(id) {
+        const S = SessionModel;
+        if (!this.HOST_MIGRATION_ENABLED || !id) return;
+        const m = this.migration;
+        if (!m) {
+            if (id !== this.rejoinRoom) return;
+            this.unavailableCount++;
+            if (this.unavailableCount >= this.MIGRATE_AFTER_UNAVAILABLE) this.beginMigration(false);
+            return;
+        }
+        if (id === m.to && m.canClaim && !m.claiming && Date.now() >= m.claimAt) this.claimHost();
+    },
+
+    /*
+     * Gäst: min plats i kön för att bli ny värd (0 = först), eller -1. Bara spelare som har matchen
+     * framför sig kan bli värd: åskådare, de som väntar i lobbyn och de vars sida laddades om
+     * saknar ett aktuellt spelläge. Kön är spelarnas turordning, utan botar och borta-spelare.
+     */
+    myMigrationRank() {
+        const S = SessionModel;
+        const state = GameModel.state;
+        if (S.spectating || SetupView.isModalVisible() || !this.isMeInState(state)) return -1;
+        const host = S.connectedPlayersList.find(p => p.isHost);
+        const hostName = host ? host.name : null;
+        const nick = SetupView.getNickname().toLowerCase();
+        const queue = state.players.filter(pl => pl && !pl.isBot && !pl.isLeft && !pl.isAway && pl.name !== hostName);
+        return queue.findIndex(pl => String(pl.name).toLowerCase() === nick);
+    },
+
+    /* Gäst: värden är borta. hostLeft: värden klickade "Lämna" (och kommer inte tillbaka). */
+    beginMigration(hostLeft) {
+        const S = SessionModel;
+        if (!this.HOST_MIGRATION_ENABLED || this.migration || !S.rejoining) return;
+        const rank = this.myMigrationRank();
+        const host = S.connectedPlayersList.find(p => p.isHost);
+        const from = this.rejoinRoom || S.currentRoomId;
+        this.migration = {
+            from: from,
+            to: S.successorRoomCode(from),
+            oldHostName: host ? host.name : null,
+            hostLeft: !!hostLeft,
+            canClaim: rank !== -1,
+            claimAt: Date.now() + Math.max(rank, 0) * this.MIGRATION_CLAIM_STAGGER_MS,
+            claiming: false
+        };
+        this.rejoinAttemptsLeft = this.MIGRATION_ATTEMPTS;
+        GameController.stopBlitzTimer();
+        GameView.setConnectionNotice(I18n.t('notice.migrating'));
+        if (SetupView.isModalVisible()) SetupView.setStatus('notice.migrating');
+        if (rank === 0) this.claimHost();
+        else this.attemptRejoin();
+    },
+
+    /*
+     * Gäst: försök bli ny värd genom att ta det nya rummets kod. PeerJS-servern ger koden till
+     * en enda, så två gäster kan aldrig bli värd samtidigt. Hann någon annan före ansluter vi dit.
+     */
+    claimHost() {
+        const S = SessionModel;
+        const m = this.migration;
+        if (!m || m.claiming || !m.canClaim) return;
+        m.claiming = true;
+        clearTimeout(this.rejoinTimer);
+        this.rejoinTimer = null;
+        if (S.hostConnection) {
+            const old = S.hostConnection;
+            S.hostConnection = null;
+            try { old.close(); } catch(e){}
+        }
+
+        let peer = null;
+        let opened = false;
+        let timer = null;
+        const failed = (taken) => {
+            if (opened || this.migration !== m || !m.claiming) return;
+            clearTimeout(timer);
+            m.claiming = false;
+            if (taken) m.canClaim = false;
+            else m.claimAt = Date.now() + this.MIGRATION_CLAIM_STAGGER_MS;
+            try { if (peer) peer.destroy(); } catch(e){}
+            this.attemptRejoin();
+        };
+        timer = setTimeout(() => failed(false), this.MIGRATION_CLAIM_TIMEOUT_MS);
+        try {
+            peer = new Peer(m.to);
+        } catch (e) {
+            failed(true);
+            return;
+        }
+        peer.on('open', () => {
+            // 'open' kommer igen när värden återansluter till servern; då är vi redan värd.
+            if (opened) return;
+            if (this.migration !== m || !m.claiming || !S.rejoining) {
+                try { peer.destroy(); } catch(e){}
+                return;
+            }
+            opened = true;
+            clearTimeout(timer);
+            this.becomeHostAfterMigration(peer, m);
+        });
+        peer.on('error', (err) => failed(err.type === 'unavailable-id'));
+    },
+
+    /* Gäst som blev ny värd: ta över rummet, lobbyn och matchen där den var. */
+    becomeHostAfterMigration(peer, m) {
+        const S = SessionModel;
+        const myName = SetupView.getNickname();
+        const guestPeer = S.peer;
+        this.finishRejoin();
+        this.joinSucceeded();
+        if (guestPeer && guestPeer !== peer) {
+            try { guestPeer.destroy(); } catch(e){}
+        }
+
+        S.peer = peer;
+        S.isHost = true;
+        S.myPeerId = peer.id;
+        S.currentRoomId = peer.id;
+        S.hostConnection = null;
+        S.connections = [];
+        S.guestTokens = {};
+        S.rejoinToken = null;
+        S.awaitingHost = false;
+        S.clearSavedSeat();
+        this.bindMigratedHostPeer(peer);
+
+        // Lobbyn: jag är värd. Alla andra (utom botarna) ska ansluta till det nya rummet.
+        const lower = myName.toLowerCase();
+        const list = S.connectedPlayersList.map(p => Object.assign({}, p));
+        let me = list.find(p => String(p.name).toLowerCase() === lower);
+        if (!me) {
+            me = { id: S.nextLobbyId(), name: myName, color: Config.PLAYER_COLORS[0] };
+            list.push(me);
+        }
+        list.forEach(p => {
+            delete p.connectionId;
+            delete p.spectating;
+            if (p === me) {
+                p.isHost = true;
+                p.isReady = true;
+                p.peerId = peer.id;
+                delete p.disconnected;
+            } else if (!p.isBot) {
+                p.isHost = false;
+                p.disconnected = true;
+            }
+        });
+        // Värden står först i listan, som när ett rum skapas (se startOnlineGameHost).
+        S.connectedPlayersList = [me].concat(list.filter(p => p !== me));
+        S.connectedPlayersList.forEach(p => StatsModel.ensurePlayer(p.name));
+
+        SetupView.applyOnlineSettings(this.lastHostSettings);
+        GameModel.botLevel = SetupView.getOnlineSettings().botLevel;
+        SetupView.showHostLobby(peer.id);
+        SetupView.setStatus('');
+        SetupView.setMatchInProgressVisible(false);
+        this.syncRoomInAddress();
+        this.startHeartbeat();
+
+        const state = GameModel.state;
+        StatsModel.saveHostRoom(peer.id, myName, !state.gameOver);
+        ChatController.appendSystemMessage('sys.hostMigrated', { name: myName, code: peer.id });
+        GameView.showToast(I18n.t('toast.youAreHost'));
+
+        // Den gamla värdens plats: hålls som för en gäst som tappat anslutningen,
+        // utom när värden själv klickade "Lämna".
+        const oldHost = m.oldHostName ? S.connectedPlayersList.find(p => p !== me && !p.isBot && p.name === m.oldHostName) : null;
+        if (oldHost) {
+            const seat = this.findSeat(oldHost.name);
+            if (m.hostLeft) {
+                this.removeLobbyEntry(oldHost);
+                this.removePlayerFromGame(oldHost.name);
+            } else if (seat !== -1 && !state.gameOver && !state.players[seat].isLeft) {
+                this.markGuestAway(oldHost, seat);
+            } else {
+                this.awayTimers[oldHost.name] = setTimeout(() => this.expireAwayPlayer(oldHost.name), this.REJOIN_GRACE_MS);
+            }
+        }
+        clearTimeout(this.migrationSettleTimer);
+        this.migrationSettleTimer = setTimeout(() => this.settleMigration(), this.MIGRATION_SETTLE_MS);
+        this.matchRunning = this.isMatchRunning();
+
+        if (GameModel.state.gameOver) {
+            GameController.updateUI();
+            GameController.showWinnerModal();
+        } else {
+            GameController.startBlitzTimerIfNeeded();
+            GameController.resumeBotTurnIfNeeded();
+            GameController.updateUI();
+        }
+    },
+
+    /* Ny värd: händelser för det nya rummets peer (som i createOnlineRoom när rummet är öppet). */
+    bindMigratedHostPeer(peer) {
+        const S = SessionModel;
+        peer.on('connection', (conn) => {
+            if (S.peer !== peer) return;
+            conn.on('data', (data) => this.handleIncomingData(data, conn));
+            conn.on('close', () => this.handleGuestDisconnected(conn));
+        });
+        peer.on('disconnected', () => {
+            if (S.peer === peer) this.scheduleReconnect(peer);
+        });
+        peer.on('error', (err) => {
+            if (S.peer !== peer) return;
+            if (err.type === 'unavailable-id' || this.SERVER_ERROR_TYPES.includes(err.type)) {
+                SetupView.setStatus('status.serverLost');
+                this.scheduleReconnect(peer);
+            }
+        });
+    },
+
+    /* Ny värd: spelare som inte har hittat till det nya rummet behandlas som frånkopplade. */
+    settleMigration() {
+        this.migrationSettleTimer = null;
+        const S = SessionModel;
+        if (!S.isHost) return;
+        S.connectedPlayersList.slice().forEach(p => {
+            if (!p.disconnected || p.isBot || this.awayTimers[p.name]) return;
+            const seat = this.findSeat(p.name);
+            if (GameController.isGameActive() && seat !== -1 && !GameModel.state.players[seat].isLeft) {
+                this.markGuestAway(p, seat);
+            } else {
+                this.awayTimers[p.name] = setTimeout(() => this.expireAwayPlayer(p.name), this.REJOIN_GRACE_MS);
+            }
+        });
+    },
+
+    /* Värd: ta bort alla som fortfarande är frånkopplade (innan en ny match eller lobbyn). */
+    expireDisconnectedPlayers() {
+        SessionModel.connectedPlayersList
+            .filter(p => p.disconnected)
+            .map(p => p.name)
+            .forEach(name => {
+                clearTimeout(this.awayTimers[name]);
+                this.expireAwayPlayer(name);
+            });
+    },
+
+    /*
+     * Ny värd: en spelare från det gamla rummet hittade hit. Spelaren känns igen på namnet och
+     * får en ny nyckel. Har den en plats i matchen fortsätter den där, annars hamnar den i lobbyn.
+     * Även den gamla värden kommer hit om den kommer tillbaka.
+     */
+    handleMigrateRejoin(data, conn) {
+        const S = SessionModel;
+        const name = String(data.name || '').trim();
+        const lower = name.toLowerCase();
+        let entry = lower ? S.connectedPlayersList.find(p => !p.isBot && !p.isHost && String(p.name).toLowerCase() === lower) : null;
+        let newcomer = false;
+        if (entry && !entry.disconnected) entry = null;
+        if (!entry) {
+            // Okänd eller redan ansluten: går med i lobbyn som en ny spelare om namnet är ledigt.
+            const taken = S.connectedPlayersList.some(p => String(p.name).trim().toLowerCase() === lower);
+            if (!lower || taken || S.connectedPlayersList.length >= Config.MAX_PLAYERS) {
+                try { conn.send({ type: 'REJOIN_DENIED' }); } catch(e){}
+                setTimeout(() => { try { conn.close(); } catch(e){} }, 200);
+                return;
+            }
+            const id = S.nextLobbyId();
+            entry = { id, name, isHost: false, isReady: false, color: S.nextFreeColor(id) };
+            S.connectedPlayersList.push(entry);
+            StatsModel.ensurePlayer(name);
+            newcomer = true;
+        }
+
+        const token = S.generateToken();
+        S.guestTokens[entry.name] = token;
+        entry.connectionId = conn.connectionId;
+        entry.peerId = data.peerId;
+        delete entry.disconnected;
+        if (!S.connections.includes(conn)) S.connections.push(conn);
+        clearTimeout(this.awayTimers[entry.name]);
+        delete this.awayTimers[entry.name];
+
+        const me = S.findMe();
+        const hostName = me ? me.name : '';
+        const settings = SetupView.getOnlineSettings();
+        const seat = this.findSeat(entry.name);
+        const state = GameModel.state;
+        if (!SetupView.isModalVisible() && seat !== -1 && !state.players[seat].isLeft) {
+            const wasAway = !!state.players[seat].isAway;
+            GameModel.setPlayerAway(seat, false);
+            conn.send({
+                type: 'REJOIN_ACCEPTED',
+                seat: seat,
+                gameState: GameModel.state,
+                gameMode: GameModel.gameMode,
+                blitzTimeLimit: GameModel.blitzTimeLimit,
+                blitzTimeRemaining: GameModel.blitzTimeRemaining,
+                settings: settings,
+                rejoinToken: token,
+                newHost: hostName
+            });
+            this.sendSystemMessage(conn, 'sys.hostMigrated', { name: hostName, code: S.currentRoomId });
+            this.broadcastLobby();
+            this.broadcastStatsSync();
+            if (wasAway) this.broadcastSystemMessage('sys.back', { name: entry.name });
+            this.broadcastState();
+            GameController.updateUI();
+            return;
+        }
+
+        entry.isReady = false;
+        conn.send({ type: 'MIGRATE_LOBBY', rejoinToken: token, newHost: hostName });
+        conn.send({
+            type: 'SETTINGS_UPDATE',
+            gameMode: settings.mode,
+            blitzTimeLimit: settings.blitzTime,
+            stockSize: settings.stockSize,
+            botLevel: settings.botLevel
+        });
+        this.sendSystemMessage(conn, 'sys.hostMigrated', { name: hostName, code: S.currentRoomId });
+        this.broadcastLobby();
+        this.broadcastStatsSync();
+        if (newcomer) {
+            this.broadcastSystemMessage(this.isMatchRunning() ? 'sys.joinedWaiting' : 'sys.joined', { name: entry.name });
+        }
+    },
+
+    /* Gäst: den nya värden tog emot oss, men vi har ingen plats i matchen. Vänta i lobbyn. */
+    handleMigrateLobby(data) {
+        const S = SessionModel;
+        this.finishRejoin();
+        this.joinSucceeded();
+        S.isHost = false;
+        S.rejoinToken = data.rejoinToken || null;
+        this.startHeartbeat();
+        SetupView.showGuestLobby(S.currentRoomId);
+        this.returnToLobbyLocal();
+        SetupView.setStatus('');
+        this.syncRoomInAddress();
+        if (data.newHost) GameView.showToast(I18n.t('toast.newHost', { name: data.newHost }));
+    },
+
+    /* Systemmeddelande till en enda spelare (som broadcastSystemMessage). */
+    sendSystemMessage(conn, key, params = {}) {
+        try { conn.send({ type: 'SYSTEM_MESSAGE', key: key, params: params, text: I18n.t(key, params), time: ChatModel.getTimestamp() }); } catch(e){}
+    },
+
+    /* Står en gammal rumskod i adressen (inbjudningslänk) byts den mot den nya. */
+    syncRoomInAddress() {
+        try {
+            const params = new URLSearchParams(window.location.search);
+            const room = params.get('room');
+            if (!room || room.toUpperCase() === SessionModel.currentRoomId || !window.history.replaceState) return;
+            params.set('room', SessionModel.currentRoomId);
+            window.history.replaceState(null, null, window.location.pathname + '?' + params.toString());
+        } catch (e) {}
+    },
+
+    /*
+     * Leta efter rummet som matchen flyttade till och gå med där med vårt namn. done(found) anropas
+     * en gång: found = { peer, conn, data } om den nya värden tog emot oss, annars null.
+     */
+    tryJoinMovedRoom(target, done) {
+        const S = SessionModel;
+        let finished = false;
+        let peer = null;
+        let conn = null;
+        let timer = null;
+        const finish = (found) => {
+            if (finished) return;
+            finished = true;
+            clearTimeout(timer);
+            if (!found) {
+                try { if (conn) conn.close(); } catch(e){}
+                try { if (peer) peer.destroy(); } catch(e){}
+            }
+            done(found);
+        };
+        timer = setTimeout(() => finish(null), this.MOVED_ROOM_TIMEOUT_MS);
+        try {
+            peer = new Peer();
+            peer.on('error', () => finish(null));
+            peer.on('open', () => {
+                if (finished) return;
+                conn = peer.connect(target, { reliable: true });
+                if (!conn) {
+                    finish(null);
+                    return;
+                }
+                conn.on('open', () => {
+                    if (!finished) conn.send({ type: 'MIGRATE_REJOIN', name: SetupView.getNickname(), peerId: peer.id });
+                });
+                conn.on('data', (data) => {
+                    // När vi har gått med hanteras allt som vanligt.
+                    if (conn === S.hostConnection) {
+                        this.handleIncomingData(data, conn);
+                        return;
+                    }
+                    if (finished || !data) return;
+                    if (data.type === 'REJOIN_ACCEPTED' || data.type === 'MIGRATE_LOBBY') finish({ peer, conn, data });
+                    else if (data.type === 'REJOIN_DENIED') finish(null);
+                });
+                conn.on('close', () => {
+                    if (conn === S.hostConnection) this.handleHostConnectionLost();
+                    else finish(null);
+                });
+            });
+        } catch (e) {
+            finish(null);
+        }
+    },
+
+    /* Släpp ett rum som hittades men inte ska användas. */
+    dropMovedRoom(found) {
+        if (!found) return;
+        try { found.conn.close(); } catch(e){}
+        try { found.peer.destroy(); } catch(e){}
+    },
+
+    /*
+     * Gå med i rummet som matchen flyttade till. Var vi värd stängs vårt gamla rum först
+     * (spelarna där har redan flyttat).
+     */
+    adoptMovedRoom(found) {
+        const S = SessionModel;
+        const { peer, conn, data } = found;
+        const oldPeer = S.peer;
+        S.isHost = false;
+        Object.keys(this.awayTimers).forEach(name => clearTimeout(this.awayTimers[name]));
+        this.awayTimers = {};
+        clearTimeout(this.migrationSettleTimer);
+        this.migrationSettleTimer = null;
+        clearTimeout(this.reconnectTimer);
+        this.reconnectTimer = null;
+        clearTimeout(this.probeTimer);
+        this.probeTimer = null;
+        GameController.cancelPendingBotTurn();
+        GameController.stopBlitzTimer();
+        const oldConnections = S.connections;
+        S.connections = [conn];
+        oldConnections.forEach(c => {
+            if (c !== conn) {
+                try { c.close(); } catch(e){}
+            }
+        });
+        S.peer = peer;
+        if (oldPeer && oldPeer !== peer) {
+            try { oldPeer.destroy(); } catch(e){}
+        }
+        this.attachGuestPeerHandlers(peer);
+        S.gameType = 'online';
+        S.hostConnection = conn;
+        S.currentRoomId = conn.peer;
+        S.myPeerId = peer.id;
+        S.guestTokens = {};
+        S.pendingJoin = false;
+        this.matchRunning = false;
+        S.rejoining = true;
+        if (data.type === 'REJOIN_ACCEPTED') this.handleRejoinAccepted(data);
+        else this.handleMigrateLobby(data);
+    },
+
+    /*
+     * "Tillbaka till matchen" / "Öppna mitt förra rum". Försvann värden mitt i en match kan
+     * matchen ha fortsatt hos en ny värd (ett eller två steg bort); då går värden med där.
+     * Annars öppnas rummet igen som vanligt.
+     */
+    reopenRoom(saved) {
+        const S = SessionModel;
+        if (!saved || !saved.inMatch || !this.HOST_MIGRATION_ENABLED) {
+            this.createOnlineRoom(saved);
+            return;
+        }
+        if (this.searchingMovedRoom) return;
+        this.searchingMovedRoom = true;
+        SetupView.setStatus('status.lookingForMatch', { code: saved.code });
+
+        const first = S.successorRoomCode(saved.code);
+        const targets = [first, S.successorRoomCode(first)];
+        let pending = targets.length;
+        let adopted = false;
+        targets.forEach(target => this.tryJoinMovedRoom(target, (found) => {
+            pending--;
+            if (found && (adopted || !this.searchingMovedRoom)) {
+                this.dropMovedRoom(found);
+            } else if (found) {
+                adopted = true;
+                this.searchingMovedRoom = false;
+                this.adoptMovedRoom(found);
+            }
+            if (pending === 0 && !adopted && this.searchingMovedRoom) {
+                this.searchingMovedRoom = false;
+                this.createOnlineRoom(saved);
+            }
+        }));
+    },
+
+    /*
+     * Värd: alla andra spelare har tappat anslutningen mitt i matchen. Då kan det vara värden
+     * som var borta (t.ex. tappade nätet), så att matchen redan har flyttat till en ny värd.
+     */
+    shouldProbeForMovedRoom() {
+        const S = SessionModel;
+        const state = GameModel.state;
+        if (!this.HOST_MIGRATION_ENABLED || !S.isHost || S.gameType !== 'online' || SetupView.isModalVisible() || state.gameOver) return false;
+        const others = state.players.filter((pl, i) => pl && !pl.isBot && !pl.isLeft && i !== S.myPlayerId);
+        return others.length > 0 && others.every(pl => pl.isAway);
+    },
+
+    /* Värd: leta efter den nya värden; finns den fortsätter vi där som vanlig spelare. */
+    updateSuccessorProbe() {
+        if (this.probeBusy || this.probeTimer || !this.shouldProbeForMovedRoom()) return;
+        const S = SessionModel;
+        const from = S.currentRoomId;
+        this.probeBusy = true;
+        this.tryJoinMovedRoom(S.successorRoomCode(from), (found) => {
+            this.probeBusy = false;
+            if (found) {
+                if (S.isHost && S.currentRoomId === from && this.shouldProbeForMovedRoom()) {
+                    this.adoptMovedRoom(found);
+                    return;
+                }
+                this.dropMovedRoom(found);
+            }
+            this.probeTimer = setTimeout(() => {
+                this.probeTimer = null;
+                this.updateSuccessorProbe();
+            }, this.PROBE_INTERVAL_MS);
+        });
     },
 
     /* ---------- Livstecken ---------- */
@@ -651,6 +1292,7 @@ const NetworkController = {
                     try { conn.send({ type: 'PING' }); } catch(e){}
                 }
             });
+            this.updateSuccessorProbe();
         } else if (S.hostConnection && !S.rejoining && !S.pendingJoin) {
             this.hostMissedBeats++;
             if (this.hostMissedBeats > this.HEARTBEAT_MAX_MISSED) {
@@ -691,6 +1333,15 @@ const NetworkController = {
         this.rejoinTimer = null;
         Object.keys(this.awayTimers).forEach(name => clearTimeout(this.awayTimers[name]));
         this.awayTimers = {};
+        this.migration = null;
+        this.unavailableCount = 0;
+        this.rejoinAsFollower = false;
+        this.lastMatchInProgress = false;
+        clearTimeout(this.migrationSettleTimer);
+        this.migrationSettleTimer = null;
+        clearTimeout(this.probeTimer);
+        this.probeTimer = null;
+        this.searchingMovedRoom = false;
 
         if (S.hostConnection) {
             const conn = S.hostConnection;
@@ -826,7 +1477,7 @@ const NetworkController = {
     returnToLobbyFromWin() {
         if (SessionModel.gameType === 'online' && SessionModel.isHost) {
             // Spelare som fortfarande är frånkopplade tas bort, annars kan ingen ny match startas.
-            Object.keys(this.awayTimers).forEach(name => this.expireAwayPlayer(name));
+            this.expireDisconnectedPlayers();
             SessionModel.resetGuestsReady();
             this.clearSpectators();
             this.broadcastLobby();
@@ -1027,6 +1678,8 @@ const NetworkController = {
 
         GameModel.resetForNewGame(numPlayers, deckMultiplier);
 
+        // Värdens plats är dess plats i lobbylistan (efter en flytt av värdskapet är det inte alltid 0).
+        S.myPlayerId = Math.max(0, S.connectedPlayersList.findIndex(p => p.isHost));
         GameModel.createOnlinePlayers(S.connectedPlayersList);
 
         // Rumsstatistiken ska ackumuleras mellan matcherna, så befintliga siffror behålls.
@@ -1057,6 +1710,8 @@ const NetworkController = {
             } catch(e){}
         });
         this.broadcastStatsSync();
+        // Försvinner värden under matchen kan den leta upp matchen igen (se reopenRoom).
+        StatsModel.saveHostRoom(S.currentRoomId, SetupView.getNickname(), true);
         GameController.updateUI();
         GameView.showToast(I18n.t('toast.gameStarting'));
     },
@@ -1068,7 +1723,7 @@ const NetworkController = {
     startRematch() {
         const S = SessionModel;
         if (!S.isHost || S.gameType !== 'online') return;
-        Object.keys(this.awayTimers).forEach(name => this.expireAwayPlayer(name));
+        this.expireDisconnectedPlayers();
         if (S.connectedPlayersList.length < 2) {
             GameView.showToast(I18n.t('toast.rematchNeedPlayers'));
             return;
@@ -1106,10 +1761,31 @@ const NetworkController = {
         } else if (data.type === 'REJOIN_ACCEPTED') {
             if (S.rejoining) this.handleRejoinAccepted(data);
         } else if (data.type === 'REJOIN_DENIED') {
-            if (S.rejoining) this.giveUpRejoin('status.seatGone');
+            if (!S.rejoining) return;
+            if (this.migration) {
+                this.giveUpRejoin('status.migrationFailed');
+            } else if (conn.peer === this.rejoinRoom) {
+                this.giveUpRejoin(this.rejoinAsFollower ? 'status.hostLeftRoom' : 'status.seatGone');
+            }
+            // Annars svarade ett rum med samma kod som det matchen skulle ha flyttat till: försök igen.
+        } else if (data.type === 'MIGRATE_REJOIN' && S.isHost) {
+            this.handleMigrateRejoin(data, conn);
+        } else if (data.type === 'MIGRATE_LOBBY') {
+            if (S.rejoining) this.handleMigrateLobby(data);
         } else if (data.type === 'HOST_LEFT') {
             // Värden stänger rummet själv, så den kommande 'close'-händelsen ska inte hanteras igen.
             S.hostConnection = null;
+            // Mitt i en match flyttar matchen direkt till en ny värd.
+            if (data.migrate && this.HOST_MIGRATION_ENABLED && S.rejoinToken && !S.hasLeftGame && !S.rejoining) {
+                if (!SetupView.isModalVisible() && !S.spectating) {
+                    this.startRejoin(false, true);
+                    return;
+                }
+                if (this.canFollowMigration()) {
+                    this.startRejoin(true, true);
+                    return;
+                }
+            }
             GameController.stopBlitzTimer();
             SetupView.setStatus('status.hostClosedRoom');
             if (!SetupView.isModalVisible()) {
@@ -1129,6 +1805,7 @@ const NetworkController = {
                 this.broadcastLobby();
             }
         } else if (data.type === 'SETTINGS_UPDATE') {
+            this.lastHostSettings = { mode: data.gameMode, blitzTime: data.blitzTimeLimit, stockSize: data.stockSize, botLevel: data.botLevel };
             GameModel.gameMode = data.gameMode;
             GameModel.blitzTimeLimit = data.blitzTimeLimit;
             SetupView.renderGuestSettings(data.gameMode, data.blitzTimeLimit, data.stockSize, data.botLevel);
@@ -1144,6 +1821,7 @@ const NetworkController = {
                     S.myPlayerId = myObj.id;
                 }
             }
+            this.lastMatchInProgress = !!data.matchInProgress;
             SetupView.setMatchInProgressVisible(!!data.matchInProgress && !this.isMeInState(GameModel.state));
             this.updateLobbyUI();
         } else if (data.type === 'SYNC_STATS') {

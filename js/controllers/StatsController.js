@@ -10,7 +10,7 @@ const StatsController = {
 
         if (SessionModel.isHost && SessionModel.gameType === 'online') {
             // Rummets statistik sparas hos värden så att rummet kan öppnas igen senare.
-            StatsModel.saveHostRoom(SessionModel.currentRoomId);
+            StatsModel.saveHostRoom(SessionModel.currentRoomId, SetupView.getNickname(), false);
             NetworkController.broadcastStatsSync();
         }
         // Statistiken sparas på enheten (single player och värd): be om att den inte raderas.

@@ -210,6 +210,17 @@ const GameController = {
         }
     },
 
+    /* Ny värd efter en flytt: är det en bots tur körs boten nu här. */
+    resumeBotTurnIfNeeded() {
+        const state = GameModel.state;
+        const p = state.players[state.turnIndex];
+        if (!p || !p.isBot || state.gameOver || this.botTimer) return;
+        this.botTimer = setTimeout(() => {
+            this.botTimer = null;
+            this.runBotTurn();
+        }, this.BOT_DELAY_MS);
+    },
+
     cancelPendingBotTurn() {
         if (this.botTimer) {
             clearTimeout(this.botTimer);
@@ -528,8 +539,9 @@ const GameController = {
         if (SessionModel.gameType === 'online') {
             let msgPayload = { type: 'PLAYER_LEFT_GAME', playerName: myName, playerId: SessionModel.myPlayerId };
             if (SessionModel.isHost) {
+                // migrate: matchen fortsätter hos en ny värd (gäster med en äldre version lämnar).
                 SessionModel.connections.forEach(c => {
-                    try { c.send({ type: 'HOST_LEFT' }); } catch(e){}
+                    try { c.send({ type: 'HOST_LEFT', migrate: true }); } catch(e){}
                 });
             } else if (SessionModel.hostConnection) {
                 try { SessionModel.hostConnection.send(msgPayload); } catch(e){}

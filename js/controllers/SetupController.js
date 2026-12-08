@@ -91,10 +91,14 @@ const SetupController = {
         this.refreshReopenButton();
     },
 
-    /* Visa "Öppna mitt förra rum" om den här enheten har varit värd tidigare. */
+    /*
+     * Visa "Öppna mitt förra rum" om den här enheten har varit värd tidigare. Försvann värden
+     * mitt i en match heter knappen "Tillbaka till matchen". Namnet fylls i om fältet är tomt.
+     */
     refreshReopenButton() {
         const saved = StatsModel.loadHostRoom();
-        SetupView.setReopenRoomButton(saved ? saved.code : null);
+        SetupView.setReopenRoomButton(saved ? saved.code : null, !!(saved && saved.inMatch));
+        if (saved && saved.name && !SetupView.getNickname()) SetupView.setNickname(saved.name);
     },
 
     onChangeSingleMode() {
@@ -111,8 +115,7 @@ const SetupController = {
         if (action === 'create') {
             NetworkController.createOnlineRoom();
         } else if (action === 'reopen') {
-            const saved = StatsModel.loadHostRoom();
-            NetworkController.createOnlineRoom(saved);
+            NetworkController.reopenRoom(StatsModel.loadHostRoom());
         } else if (action === 'join') {
             SetupView.showJoinStep();
         }

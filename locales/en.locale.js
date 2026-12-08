@@ -65,6 +65,7 @@ I18n.register('en', {
             <li>Create a room and share the code or the link. You can be 2–8 players and fill up with bots.</li>
             <li>The host can reopen their last room with the same code. The old link then works again, and the room's statistics are kept.</li>
             <li>Anyone who joins in the middle of a match can watch it and plays from the next match.</li>
+            <li>If the host disappears in the middle of a match, another player takes over as host, and the match continues with a new room code. The host comes back with the “Back to the match” button. Within 60 seconds the seat is still there; after that the host plays from the next match.</li>
             <li>If you lose your connection in the middle of a match, your seat is held for 60 seconds.</li>
             <li>Everyone picks their own language. You can play together even if you use different languages.</li>
         </ul>`,
@@ -97,6 +98,7 @@ I18n.register('en', {
     "online.nicknamePlaceholder": "Enter your name",
     "online.createRoom": "Create room",
     "online.reopenRoom": "🔁 Reopen my last room ({code})",
+    "online.returnToMatch": "↩️ Back to the match ({code})",
     "online.joinRoom": "Join room",
     "online.backToMenu": "Back to main menu 🏠",
     "online.roomCode": "Room code (5 characters):",
@@ -141,6 +143,8 @@ I18n.register('en', {
     /* ---------- Menu status line ---------- */
     "status.spectateUnavailable": "The host has an older version of the game and can't show the match.",
     "status.reopening": "Reopening room {code}...",
+    "status.lookingForMatch": "Looking for the match from room {code}...",
+    "status.migrationFailed": "The host disappeared, and the match could not be moved to a new host.",
     "status.reopenCodeTaken": "The code {code} is in use right now, so the room got a new code. The statistics are kept.",
     "status.creatingRoom": "Creating online room...",
     "status.createError": "Could not create the room: {type}",
@@ -176,6 +180,7 @@ I18n.register('en', {
     "sys.botRemoved": "{name} was removed from the lobby.",
     "sys.playerLeftGame": "{name} left the game. Their cards were added to the discarded pile.",
     "sys.rematch": "The host started a new match with the same players.",
+    "sys.hostMigrated": "{name} is the new host, and the match continues. The room's new code is {code}.",
 
     /* ---------- Chat ---------- */
     "chat.placeholder": "Write a message...",
@@ -259,7 +264,10 @@ I18n.register('en', {
     "toast.hostConnLost": "The connection to the host was lost.",
     "toast.hostLeft": "The host has left the game.",
     "toast.rematchNeedPlayers": "At least 2 players are needed for a new match.",
+    "toast.youAreHost": "You are the new host. The match continues! 👑",
+    "toast.newHost": "{name} is the new host. The match continues! ✅",
     "notice.reconnecting": "📡 The connection to the host was lost. Trying to reconnect...",
+    "notice.migrating": "📡 The host is gone. Moving the match to a new host...",
 
     /* ---------- Cards and piles (also read by screen readers) ---------- */
     "card.empty": "Empty",
@@ -360,7 +368,7 @@ I18n.register('en', {
     "update.available": "A new version of StackOut is available ({v}).",
     "update.inGame": "Version {v} of StackOut is available. Update when the match is over.",
     "update.button": "Update",
-    "update.confirmHost": "You are hosting the room. Updating now closes the room for everyone. Update anyway?",
+    "update.confirmHost": "You are hosting the room. If you update in the middle of a match, another player takes over as host, and you can go back to the match afterwards. If you update in the lobby, the room closes for everyone. Update anyway?",
     "update.confirmGuest": "The page will reload. If a match is in progress the game will try to get your seat back, but it is safest to update after the match. Update anyway?",
 
     /* ---------- Browser tab ---------- */

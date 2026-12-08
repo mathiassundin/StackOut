@@ -141,6 +141,21 @@ const SetupView = {
         };
     },
 
+    /* Ny värd efter en flytt: samma inställningar som den förra värden hade. */
+    applyOnlineSettings(settings) {
+        if (!settings) return;
+        const set = (id, value) => {
+            const select = this.el(id);
+            if (value === undefined || value === null) return;
+            if (Array.from(select.options).some(o => o.value === String(value))) select.value = String(value);
+        };
+        set('online-game-mode', settings.mode);
+        set('online-blitz-time', settings.blitzTime);
+        set('online-stock-size', settings.stockSize);
+        set('online-bot-level', settings.botLevel);
+        this.setOnlineBlitzVisible(this.getOnlineMode() === 'blitz');
+    },
+
     setSingleBlitzVisible(visible) {
         this.el('single-blitz-container').style.display = visible ? 'block' : 'none';
     },
@@ -211,9 +226,10 @@ const SetupView = {
     },
 
     /* "Öppna mitt förra rum (KOD)". code: värdens förra rumskod, eller null för att dölja knappen. */
-    setReopenRoomButton(code) {
+    /* inMatch: värden försvann mitt i en match, som kan ha fortsatt hos en ny värd. */
+    setReopenRoomButton(code, inMatch = false) {
         const btn = this.el('btn-reopen-room');
-        if (code) I18n.setText(btn, 'online.reopenRoom', { code });
+        if (code) I18n.setText(btn, inMatch ? 'online.returnToMatch' : 'online.reopenRoom', { code });
         btn.style.display = code ? 'block' : 'none';
     },
 

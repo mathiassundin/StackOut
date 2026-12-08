@@ -65,6 +65,7 @@ I18n.register('sv', {
             <li>Skapa ett rum och dela koden eller länken. Ni kan vara 2–8 spelare och fylla ut med botar.</li>
             <li>Värden kan öppna sitt förra rum igen med samma kod. Då fungerar den gamla länken, och rummets statistik finns kvar.</li>
             <li>Den som ansluter mitt i en match kan titta på matchen och är med från nästa match.</li>
+            <li>Försvinner värden mitt i en match tar en annan spelare över som värd, och matchen fortsätter med en ny rumskod. Värden kommer tillbaka med knappen ”Tillbaka till matchen”. Inom 60 sekunder finns platsen kvar, annars är värden med från nästa match.</li>
             <li>Tappar du anslutningen mitt i en match hålls din plats i 60 sekunder.</li>
             <li>Alla väljer sitt eget språk. Ni kan spela ihop även om ni har olika språk.</li>
         </ul>`,
@@ -97,6 +98,7 @@ I18n.register('sv', {
     "online.nicknamePlaceholder": "Ange ditt namn",
     "online.createRoom": "Skapa rum",
     "online.reopenRoom": "🔁 Öppna mitt förra rum ({code})",
+    "online.returnToMatch": "↩️ Tillbaka till matchen ({code})",
     "online.joinRoom": "Gå med i rum",
     "online.backToMenu": "Tillbaka till huvudmeny 🏠",
     "online.roomCode": "Rumskod (5 tecken):",
@@ -141,6 +143,8 @@ I18n.register('sv', {
     /* ---------- Statusrad i menyn ---------- */
     "status.spectateUnavailable": "Värden har en äldre version av spelet och kan inte visa matchen.",
     "status.reopening": "Öppnar rummet {code} igen...",
+    "status.lookingForMatch": "Letar efter matchen från rum {code}...",
+    "status.migrationFailed": "Värden försvann, och matchen kunde inte flyttas till en ny värd.",
     "status.reopenCodeTaken": "Koden {code} används just nu, så rummet fick en ny kod. Statistiken finns kvar.",
     "status.creatingRoom": "Skapar online-rum...",
     "status.createError": "Fel vid skapande av rum: {type}",
@@ -176,6 +180,7 @@ I18n.register('sv', {
     "sys.botRemoved": "{name} har tagits bort från lobbyn.",
     "sys.playerLeftGame": "{name} har lämnat spelet. Deras kort har lagts till i kasserade högen.",
     "sys.rematch": "Värden startade en ny match med samma spelare.",
+    "sys.hostMigrated": "{name} är ny värd, och matchen fortsätter. Rummets nya kod är {code}.",
 
     /* ---------- Chatt ---------- */
     "chat.placeholder": "Skriv meddelande...",
@@ -259,7 +264,10 @@ I18n.register('sv', {
     "toast.hostConnLost": "Anslutningen till värden bröts.",
     "toast.hostLeft": "Värden har lämnat spelet.",
     "toast.rematchNeedPlayers": "Det behövs minst 2 spelare för en ny match.",
+    "toast.youAreHost": "Du är ny värd. Matchen fortsätter! 👑",
+    "toast.newHost": "{name} är ny värd. Matchen fortsätter! ✅",
     "notice.reconnecting": "📡 Anslutningen till värden bröts. Försöker återansluta...",
+    "notice.migrating": "📡 Värden är borta. Matchen flyttar till en ny värd...",
 
     /* ---------- Kort och högar (även uppläsning för skärmläsare) ---------- */
     "card.empty": "Tom",
@@ -360,7 +368,7 @@ I18n.register('sv', {
     "update.available": "En ny version av StackOut finns ({v}).",
     "update.inGame": "Version {v} av StackOut finns. Uppdatera när matchen är slut.",
     "update.button": "Uppdatera",
-    "update.confirmHost": "Du är värd för rummet. Om du uppdaterar nu stängs rummet för alla. Uppdatera ändå?",
+    "update.confirmHost": "Du är värd för rummet. Uppdaterar du mitt i en match tar en annan spelare över som värd, och du kan gå tillbaka till matchen efteråt. Uppdaterar du i lobbyn stängs rummet för alla. Uppdatera ändå?",
     "update.confirmGuest": "Sidan laddas om. Pågår en match försöker spelet ta tillbaka din plats, men det är säkrast att uppdatera efter matchen. Uppdatera ändå?",
 
     /* ---------- Fliken ---------- */

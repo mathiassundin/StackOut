@@ -61,11 +61,17 @@ const StatsModel = {
 
     HOST_ROOM_KEY: 'stackout_host_room',
 
-    /* Värd: rumskoden och rummets statistik sparas så att rummet kan öppnas igen. */
-    saveHostRoom(code) {
+    /*
+     * Värd: rumskoden och rummets statistik sparas så att rummet kan öppnas igen.
+     * name: värdens spelarnamn. inMatch: en match pågår. Försvinner värden mitt i matchen
+     * (t.ex. laddar om sidan) kan den då leta upp matchen hos den nya värden.
+     */
+    saveHostRoom(code, name, inMatch = false) {
         try {
             localStorage.setItem(this.HOST_ROOM_KEY, JSON.stringify({
                 code: code,
+                name: name || '',
+                inMatch: !!inMatch,
                 stats: this.roomStats,
                 chronological: this.roomPlayersChronological,
                 savedAt: Date.now()
@@ -86,7 +92,8 @@ const StatsModel = {
             });
             const chronological = (Array.isArray(data.chronological) ? data.chronological : [])
                 .filter(name => typeof name === 'string' && stats[name]);
-            return { code: data.code, stats, chronological };
+            const name = typeof data.name === 'string' ? data.name.trim().slice(0, 40) : '';
+            return { code: data.code, name, inMatch: data.inMatch === true, stats, chronological };
         } catch(e) {}
         return null;
     },
