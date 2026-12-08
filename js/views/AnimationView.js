@@ -141,6 +141,7 @@ const AnimationView = {
             ghost.className = `card flying-card ${CardRenderer.getCardClass(move.card)}`;
             if (targetEl.classList.contains('mini-card')) ghost.classList.add('mini-card');
             ghost.innerHTML = CardRenderer.renderCardHTML(move.card, '');
+            CardRenderer.copyTextSizes(targetEl, ghost);
             ghost.style.left = to.left + 'px';
             ghost.style.top = to.top + 'px';
             ghost.style.width = to.width + 'px';

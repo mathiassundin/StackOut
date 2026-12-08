@@ -228,10 +228,14 @@ const GameView = {
     },
 
     /* Vridning och förskjutning för kort nummer `depth` (räknat från botten) i en hög. */
+    /* Ungefär vart tredje kort hamnar rakt (bara lite förskjutet), resten på snedden. */
+    STRAIGHT_CHANCE: 0.35,
+
     tiltStyle(slot, depth, mini) {
-        const maxRot = mini ? 8 : 10;
-        const maxOff = mini ? 3 : 5;
         const key = `${this.pileSeed}|${slot}|${depth}|`;
+        const straight = this.seededRandom(key + 's') < this.STRAIGHT_CHANCE;
+        const maxRot = straight ? 0 : (mini ? 8 : 10);
+        const maxOff = straight ? (mini ? 1 : 2) : (mini ? 3 : 5);
         const spread = (n, max) => ((this.seededRandom(key + n) * 2 - 1) * max).toFixed(1);
         return `--tilt-r:${spread('r', maxRot)}deg;--tilt-x:${spread('x', maxOff)}px;--tilt-y:${spread('y', maxOff)}px;`;
     },

@@ -252,10 +252,6 @@
                     </div>
                 </div>
                 <div class="center-piles" id="center-piles-container"></div>
-                <div class="move-log">
-                    <div class="move-log-title">Senaste drag</div>
-                    <ol id="move-log-list" class="move-log-list"></ol>
-                </div>
             </section>
 
             <section id="local-player-section" class="section-card">
@@ -286,14 +282,22 @@
             </section>
         </div>
 
-        <section class="chat-section game-chat-section" id="game-chat-section" style="display: none;">
-            <h3 style="font-size: 0.9rem; color: #38bdf8; text-align: left;">Spelchat</h3>
-            <div id="game-chat-messages" class="chat-messages"></div>
-            <div class="chat-input-row" style="margin-top:0.3rem;">
-                <input type="text" id="game-chat-input" placeholder="Skriv ett meddelande i spelet..." maxlength="200">
-                <button class="btn" style="padding: 0.4rem 0.8rem;" data-action="send-chat">Skicka</button>
-            </div>
-        </section>
+        <aside class="game-sidebar">
+            <section class="chat-section game-chat-section" id="game-chat-section" style="display: none;">
+                <h3 style="font-size: 0.9rem; color: #38bdf8; text-align: left;">Spelchat</h3>
+                <div id="game-chat-messages" class="chat-messages"></div>
+                <div class="chat-input-row" style="margin-top:0.3rem;">
+                    <input type="text" id="game-chat-input" placeholder="Skriv ett meddelande i spelet..." maxlength="200">
+                    <button class="btn" style="padding: 0.4rem 0.8rem;" data-action="send-chat">Skicka</button>
+                </div>
+            </section>
+
+            <!-- Draggloggen är hopfälld från början men kan öppnas när som helst. -->
+            <details class="move-log" id="move-log">
+                <summary class="move-log-title">Senaste drag</summary>
+                <ol id="move-log-list" class="move-log-list"></ol>
+            </details>
+        </aside>
     </main>
 
     <!-- Model -->

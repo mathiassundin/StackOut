@@ -26,6 +26,16 @@ const CardRenderer = {
         return `${label}<span class="card-value">${card.value}</span>`;
     },
 
+    /* Kortens textstorlek beror på spelplanens bredd. Ett kort som flyttas ut till <body>
+       (dragkort, flygande kort) får därför samma textstorlek som förlagan. */
+    copyTextSizes(fromEl, toEl) {
+        ['.card-value', '.card-label', '.joker-badge'].forEach(sel => {
+            const src = fromEl && fromEl.querySelector(sel);
+            const dst = toEl.querySelector(sel);
+            if (src && dst) dst.style.fontSize = getComputedStyle(src).fontSize;
+        });
+    },
+
     formatCardText(k) {
         if (!k) return '';
         return k.type === 'joker' ? 'J' : String(k.value);

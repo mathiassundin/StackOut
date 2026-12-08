@@ -112,6 +112,7 @@ const DragView = {
         ghost.style.top = rect.top + 'px';
         ghost.style.width = rect.width + 'px';
         ghost.style.height = rect.height + 'px';
+        CardRenderer.copyTextSizes(d.el, ghost);
         document.body.appendChild(ghost);
 
         d.active = true;
