@@ -17,6 +17,8 @@ const GameView = {
     // Hur många kort handen hade vid förra omritningen (för utdelningsanimationen).
     handTrack: { gameId: null, player: null, size: 0 },
     toastTimer: null,
+    // 'single' eller 'online' (från senaste render), för displayName.
+    gameType: null,
     // Stökiga högar (spelarens egen inställning) och vilket spel vridningarna hör till.
     messyPiles: false,
     pileSeed: '',
@@ -35,6 +37,14 @@ const GameView = {
 
     el(id) {
         return document.getElementById(id);
+    },
+
+    /*
+     * Namnet som det ska visas. I single player heter man själv Config.SINGLE_PLAYER_NAME
+     * internt (så att sparad statistik fungerar oavsett språk), men det visas som "Du"/"You".
+     */
+    displayName(name) {
+        return this.gameType === 'single' && name === Config.SINGLE_PLAYER_NAME ? I18n.t('common.you') : name;
     },
 
     bind(handlers) {
@@ -73,7 +83,7 @@ const GameView = {
 
     showToast(text) {
         let el = this.el('toast-banner');
-        el.textContent = text;
+        I18n.setRawText(el, text);
         el.classList.add('show');
         clearTimeout(this.toastTimer);
         this.toastTimer = setTimeout(() => el.classList.remove('show'), 1500);
@@ -82,7 +92,7 @@ const GameView = {
     setBannerText(text) {
         let banner = this.el('turn-banner-box');
         if (banner) {
-            banner.textContent = text;
+            I18n.setRawText(banner, text);
         }
     },
 
@@ -108,16 +118,14 @@ const GameView = {
     setSoundButton(on) {
         const btn = this.el('sound-toggle-btn');
         btn.textContent = on ? '🔊' : '🔇';
-        btn.title = on ? 'Ljud på – klicka för att stänga av' : 'Ljud av – klicka för att slå på';
+        btn.title = I18n.t(on ? 'sound.onTitle' : 'sound.offTitle');
         btn.setAttribute('aria-label', btn.title);
     },
 
     setPileStyleButton(messy) {
         const btn = this.el('pile-style-btn');
-        btn.textContent = messy ? 'Högar: Stökiga' : 'Högar: Raka';
-        btn.title = messy
-            ? 'Korten i högarna ligger huller om buller – klicka för raka högar'
-            : 'Korten i högarna ligger perfekt staplade – klicka för stökiga högar';
+        btn.textContent = I18n.t(messy ? 'pile.messy' : 'pile.neat');
+        btn.title = I18n.t(messy ? 'pile.messyTitle' : 'pile.neatTitle');
         btn.setAttribute('aria-pressed', messy ? 'true' : 'false');
     },
 
@@ -132,7 +140,7 @@ const GameView = {
     },
 
     confirmLeave() {
-        return confirm("Vill du verkligen lämna spelet?");
+        return confirm(I18n.t('game.confirmLeave'));
     },
 
     /* ---------- Vinnarmodal ---------- */
@@ -149,7 +157,7 @@ const GameView = {
      * }
      */
     showWinnerModal(title, text, opts = {}) {
-        this.el('winner-title').textContent = title;
+        I18n.setRawText(this.el('winner-title'), title);
         this.el('winner-text').textContent = text;
         this.renderMatchSummary(opts.summary);
 
@@ -186,11 +194,11 @@ const GameView = {
             return;
         }
         const columns = [
-            { key: 'played', label: 'Utspelade', title: 'Kort lagda på mitthögarna', best: 'max' },
-            { key: 'completed', label: 'Fulla högar', title: 'Mitthögar som spelaren fyllde till 12', best: 'max' },
-            { key: 'jokers', label: 'Jokrar', title: 'Jokrar som spelaren lade ut', best: 'max' },
-            { key: 'stockLeft', label: 'Kvar', title: 'Kort kvar i spelhögen', best: 'min' }
-        ];
+            { key: 'played', best: 'max' },
+            { key: 'completed', best: 'max' },
+            { key: 'jokers', best: 'max' },
+            { key: 'stockLeft', best: 'min' }
+        ].map(col => ({ ...col, label: I18n.t(`summary.${col.key}`), title: I18n.t(`summary.${col.key}Title`) }));
         const active = summary.rows.filter(r => !r.left);
         const bestOf = {};
         columns.forEach(col => {
@@ -204,17 +212,18 @@ const GameView = {
 
         const meta = [];
         if (summary.duration) meta.push(`⏱️ ${summary.duration}`);
-        if (summary.rounds) meta.push(`🔁 ${summary.rounds} omgångar`);
+        if (summary.rounds) meta.push(`🔁 ${I18n.t(summary.rounds === 1 ? 'summary.roundOne' : 'summary.rounds', { n: summary.rounds })}`);
 
         let html = `<div class="summary-meta">${meta.join(' · ')}</div>`;
-        html += '<div class="summary-scroll"><table class="stats-table summary-table"><thead><tr><th scope="col">Spelare</th>';
+        html += '<div class="summary-scroll"><table class="stats-table summary-table"><thead><tr><th scope="col">' + I18n.t('summary.player') + '</th>';
         columns.forEach(col => { html += `<th scope="col" title="${col.title}">${col.label}</th>`; });
         html += '</tr></thead><tbody>';
         summary.rows.forEach(r => {
-            const name = ViewUtils.escapeHTML(r.name) + (r.isMe && r.name !== 'Du' ? ' (du)' : '');
+            const isSingleSelf = this.gameType === 'single' && r.name === Config.SINGLE_PLAYER_NAME;
+            const name = ViewUtils.escapeHTML(this.displayName(r.name)) + (r.isMe && !isSingleSelf ? I18n.t('summary.youSuffix') : '');
             const crown = r.isWinner ? ' 🏆' : '';
             html += `<tr class="${r.isMe ? 'summary-me' : ''}${r.left ? ' summary-left' : ''}">`;
-            html += `<th scope="row" style="color:${ViewUtils.escapeHTML(r.color)}">${name}${crown}${r.left ? ' <span class="summary-left-tag">lämnade</span>' : ''}</th>`;
+            html += `<th scope="row" style="color:${ViewUtils.escapeHTML(r.color)}">${name}${crown}${r.left ? ` <span class="summary-left-tag">${I18n.t('summary.leftTag')}</span>` : ''}</th>`;
             columns.forEach(col => {
                 const value = r.left && col.key === 'stockLeft' ? '–' : r[col.key];
                 const star = !r.left && bestOf[col.key] === r[col.key] ? ' ★' : '';
@@ -250,6 +259,7 @@ const GameView = {
      */
     render(vm) {
         const { state, myPlayerId, hasLeftGame, gameMode, blitzTimeRemaining, canAct } = vm;
+        this.gameType = vm.gameType;
 
         // Mät upp korten innan de ritas om, så att animationerna vet varifrån korten kommer.
         AnimationView.cancelAll();
@@ -261,9 +271,9 @@ const GameView = {
         // Ett nytt drag gör ett gammalt tips inaktuellt.
         if (newMoves.length > 0) this.clearHint();
 
-        this.el('round-display').textContent = 'Omgång: ' + state.currentRound;
-        this.el('deck-count').textContent = 'Draghög: ' + state.deck.length;
-        this.el('recycle-count').textContent = 'Kasserade: ' + state.recycleDeck.length;
+        I18n.setText(this.el('round-display'), 'game.round', { n: state.currentRound });
+        I18n.setText(this.el('deck-count'), 'game.deck', { n: state.deck.length });
+        I18n.setText(this.el('recycle-count'), 'game.recycle', { n: state.recycleDeck.length });
 
         this.setMenuButtonVisible(state.gameOver);
         this.setLeaveButtonVisible(!state.gameOver && !hasLeftGame && state.players.length > 0);
@@ -274,8 +284,8 @@ const GameView = {
         document.body.classList.toggle('messy-piles', this.messyPiles);
         this.setPileStyleButton(this.messyPiles);
 
-        let user = state.players[myPlayerId] || { name: 'Du', stock: [], discards: [[],[],[],[]], hand: [] };
-        this.el('local-player-name').textContent = 'Din Spelplan (' + user.name + ')';
+        let user = state.players[myPlayerId] || { name: Config.SINGLE_PLAYER_NAME, stock: [], discards: [[],[],[],[]], hand: [] };
+        I18n.setText(this.el('local-player-name'), 'game.myBoard', { name: this.displayName(user.name) });
 
         this.renderTurnBanner(state, myPlayerId, gameMode, blitzTimeRemaining);
         this.renderOpponents(state, myPlayerId);
@@ -301,8 +311,8 @@ const GameView = {
 
     announceMoves(moves, state, myPlayerId) {
         moves.slice(-this.MAX_ANNOUNCED_MOVES).forEach(move => {
-            const who = move.player === myPlayerId ? 'Du' : move.name;
-            this.announce(`${who} ${this.describeMove(move)}.`);
+            const who = move.player === myPlayerId ? I18n.t('common.you') : move.name;
+            this.announce(I18n.t('move.announce', { who, move: this.describeMove(move) }));
         });
     },
 
@@ -380,18 +390,18 @@ const GameView = {
         let turnBannerBox = this.el('turn-banner-box');
         let localSection = this.el('local-player-section');
 
+        const blitzSuffix = gameMode === 'blitz' ? I18n.t('banner.blitz', { s: blitzTimeRemaining }) : '';
         if (state.gameOver) {
-            turnBannerBox.textContent = '🏁 SPELET ÄR SLUT! Vinnare: ' + state.winnerName;
+            I18n.setRawText(turnBannerBox, I18n.t('banner.gameOver', { name: this.displayName(state.winnerName) }));
             turnBannerBox.classList.remove('is-my-turn');
             localSection.classList.remove('active-player-board');
         } else if (isMyTurn) {
-            let blitzSuffix = (gameMode === 'blitz') ? ` [Blitz: ${blitzTimeRemaining}s]` : '';
-            turnBannerBox.textContent = `⭐ DIN TUR! (Omgång ${state.currentRound})${blitzSuffix} - Spela ut kort eller lägg ett kort på din slänghög.`;
+            I18n.setRawText(turnBannerBox, I18n.t('banner.myTurn', { round: state.currentRound, blitz: blitzSuffix }));
             turnBannerBox.classList.add('is-my-turn');
             localSection.classList.add('active-player-board');
         } else {
-            let blitzSuffix = (gameMode === 'blitz') ? ` [Blitz: ${blitzTimeRemaining}s]` : '';
-            turnBannerBox.textContent = `⏳ VÄNTAR PÅ TUR: Det är ${activePlayer ? activePlayer.name : 'en annan spelare'}s tur.${blitzSuffix}`;
+            const name = activePlayer ? activePlayer.name : I18n.t('banner.anotherPlayer');
+            I18n.setRawText(turnBannerBox, I18n.t('banner.waiting', { name, blitz: blitzSuffix }));
             turnBannerBox.classList.remove('is-my-turn');
             localSection.classList.remove('active-player-board');
         }
@@ -490,7 +500,7 @@ const GameView = {
             let opponentHandBacksHTML = '';
             for (let h = 0; h < handCount; h++) {
                 opponentHandBacksHTML += `
-                    <div class="card mini-card card-back" style="margin-right: 2px;" title="Motståndarkort" aria-hidden="true">
+                    <div class="card mini-card card-back" style="margin-right: 2px;" title="${I18n.t('opp.cardBack')}" aria-hidden="true">
                         <span style="font-size:0.7rem; opacity:0.7;">🎴</span>
                     </div>
                 `;
@@ -505,11 +515,11 @@ const GameView = {
                     <div class="discard-wrapper">
                         <div class="pile">
                             ${this.pileUnderHTML(hog, slot, true)}
-                            <div class="card mini-card ${CardRenderer.getCardClass(topCard)} ${tilt.cls}" style="${tilt.style}" data-slot="${slot}" role="img" aria-label="Slänghög ${dIdx + 1}: ${CardRenderer.speakCard(topCard)}, ${hog.length} kort">
+                            <div class="card mini-card ${CardRenderer.getCardClass(topCard)} ${tilt.cls}" style="${tilt.style}" data-slot="${slot}" role="img" aria-label="${I18n.t('opp.discardAria', { n: dIdx + 1, card: CardRenderer.speakCard(topCard), count: hog.length })}">
                                 ${CardRenderer.renderCardHTML(topCard)}
                             </div>
                         </div>
-                        <div class="discard-stack-count">${hog.length} st</div>
+                        <div class="discard-stack-count">${I18n.t('opp.discardCount', { n: hog.length })}</div>
                         ${this.historyChipsHTML(hog, '0.6rem', '1px 3px', '80px', '3px')}
                     </div>
                 `;
@@ -517,9 +527,9 @@ const GameView = {
 
             let badge = '';
             if (opp.isAway) {
-                badge = '<span class="away-badge">📵 FRÅNKOPPLAD</span>';
+                badge = `<span class="away-badge">${I18n.t('opp.away')}</span>`;
             } else if (isCurrent) {
-                badge = '<span style="background: #f59e0b; color: #000; font-size:0.7rem; padding: 2px 6px; border-radius: 4px; font-weight: 800;">SPELAR NU ⭐</span>';
+                badge = `<span style="background: #f59e0b; color: #000; font-size:0.7rem; padding: 2px 6px; border-radius: 4px; font-weight: 800;">${I18n.t('opp.playing')}</span>`;
             }
 
             div.innerHTML = `
@@ -529,23 +539,23 @@ const GameView = {
                 </div>
                 <div style="display:flex; gap:0.5rem; justify-content:space-between; align-items:flex-start; margin-bottom:0.4rem;">
                     <div style="display:flex; flex-direction:column; align-items:center;">
-                        <div class="opp-heading">Spelhög</div>
-                        <div class="card mini-card ${CardRenderer.getCardClass(topStock)}" data-slot="p${i}-stock" role="img" aria-label="Spelhög: ${CardRenderer.speakCard(topStock)}, ${opp.stock.length} kort kvar">
+                        <div class="opp-heading">${I18n.t('opp.stock')}</div>
+                        <div class="card mini-card ${CardRenderer.getCardClass(topStock)}" data-slot="p${i}-stock" role="img" aria-label="${I18n.t('opp.stockAria', { card: CardRenderer.speakCard(topStock), count: opp.stock.length })}">
                             ${CardRenderer.renderCardHTML(topStock)}
                         </div>
-                        <div class="discard-stack-count" style="color:#38bdf8; font-weight:bold;">${opp.stock.length} kvar</div>
+                        <div class="discard-stack-count" style="color:#38bdf8; font-weight:bold;">${I18n.t('opp.stockLeft', { n: opp.stock.length })}</div>
                     </div>
                     <div style="display:flex; flex-direction:column; align-items:center;">
-                        <div class="opp-heading">Slänghögar</div>
+                        <div class="opp-heading">${I18n.t('opp.discards')}</div>
                         <div style="display:flex; gap:0.3rem;">
                             ${discardsHTML}
                         </div>
                     </div>
                 </div>
-                <div data-slot="p${i}-hand" aria-label="Hand: ${handCount} kort" style="background: rgba(15, 23, 42, 0.6); padding: 0.3rem; border-radius: 6px; border: 1px solid #1e293b; display: flex; align-items: center; gap: 0.3rem;">
-                    <span style="font-size: 0.7rem; color: #94a3b8; font-weight: bold; min-width: 42px;">Hand (${handCount}):</span>
+                <div data-slot="p${i}-hand" aria-label="${I18n.t('opp.handAria', { n: handCount })}" style="background: rgba(15, 23, 42, 0.6); padding: 0.3rem; border-radius: 6px; border: 1px solid #1e293b; display: flex; align-items: center; gap: 0.3rem;">
+                    <span style="font-size: 0.7rem; color: #94a3b8; font-weight: bold; min-width: 42px;">${I18n.t('opp.hand', { n: handCount })}</span>
                     <div style="display: flex; flex-wrap: wrap; gap: 2px;">
-                        ${opponentHandBacksHTML || '<span style="font-size: 0.7rem; color: #64748b; font-style: italic;">Inga kort</span>'}
+                        ${opponentHandBacksHTML || `<span style="font-size: 0.7rem; color: #64748b; font-style: italic;">${I18n.t('opp.noCards')}</span>`}
                     </div>
                 </div>
             `;
@@ -566,8 +576,9 @@ const GameView = {
             btn.dataset.slot = slot;
             btn.dataset.drop = slot;
             btn.onclick = () => this.handlers.onPlayToCenter(index);
-            btn.setAttribute('aria-label', `Mitthög ${index + 1}: ${CardRenderer.speakCard(topCard)}`);
-            btn.innerHTML = topCard ? CardRenderer.renderCardHTML(topCard, 'Hög ' + (index + 1)) : '<span class="card-label">Hög ' + (index + 1) + '</span>';
+            const pileLabel = I18n.t('center.label', { n: index + 1 });
+            btn.setAttribute('aria-label', I18n.t('center.aria', { n: index + 1, card: CardRenderer.speakCard(topCard) }));
+            btn.innerHTML = topCard ? CardRenderer.renderCardHTML(topCard, pileLabel) : `<span class="card-label">${pileLabel}</span>`;
 
             let pile = document.createElement('div');
             pile.className = 'pile';
@@ -578,17 +589,20 @@ const GameView = {
     },
 
     renderOwnStock(state, user, myPlayerId, canAct) {
-        this.el('player-stock-count').textContent = 'Kort kvar: ' + user.stock.length;
+        I18n.setText(this.el('player-stock-count'), 'game.cardsLeft', { n: user.stock.length });
         let pStockTopEl = this.el('player-stock-top');
         let topUserStock = user.stock.length > 0 ? user.stock[user.stock.length - 1] : null;
         let isStockSelected = state.selectedCard && state.selectedCard.source === 'stock';
 
+        delete pStockTopEl.dataset.i18n;
         pStockTopEl.className = `card ${CardRenderer.getCardClass(topUserStock)} ${isStockSelected ? 'selected' : ''}`;
         pStockTopEl.innerHTML = CardRenderer.renderCardHTML(topUserStock);
         pStockTopEl.dataset.slot = `p${myPlayerId}-stock`;
         pStockTopEl.setAttribute('role', 'button');
         pStockTopEl.tabIndex = 0;
-        pStockTopEl.setAttribute('aria-label', `Din spelhög: ${CardRenderer.speakCard(topUserStock)}, ${user.stock.length} kort kvar${isStockSelected ? ', vald' : ''}`);
+        pStockTopEl.setAttribute('aria-label', I18n.t('own.stockAria', {
+            card: CardRenderer.speakCard(topUserStock), count: user.stock.length, sel: isStockSelected ? I18n.t('own.selected') : ''
+        }));
         this.setDragSource(pStockTopEl, canAct && topUserStock ? 'stock-0' : null);
     },
 
@@ -607,10 +621,10 @@ const GameView = {
                 <div class="pile">
                     ${this.pileUnderHTML(hog, slot, false)}
                     <div class="card ${CardRenderer.getCardClass(topCard)} ${isSel ? 'selected' : ''} ${tilt.cls}" style="${tilt.style}">
-                        ${CardRenderer.renderCardHTML(topCard, 'Släng ' + (index + 1))}
+                        ${CardRenderer.renderCardHTML(topCard, I18n.t('own.discardLabel', { n: index + 1 }))}
                     </div>
                 </div>
-                <div class="discard-stack-count">${hog.length} kort</div>
+                <div class="discard-stack-count">${I18n.t('own.discardCount', { n: hog.length })}</div>
                 ${this.historyChipsHTML(hog, '0.65rem', '1px 4px', '75px', '4px')}
             `;
             const cardEl = wrap.querySelector('.pile > .card:not(.pile-under)');
@@ -618,7 +632,9 @@ const GameView = {
             cardEl.dataset.drop = `discard-${index}`;
             cardEl.setAttribute('role', 'button');
             cardEl.tabIndex = 0;
-            cardEl.setAttribute('aria-label', `Din slänghög ${index + 1}: ${CardRenderer.speakCard(topCard)}, ${hog.length} kort${isSel ? ', vald' : ''}`);
+            cardEl.setAttribute('aria-label', I18n.t('own.discardAria', {
+                n: index + 1, card: CardRenderer.speakCard(topCard), count: hog.length, sel: isSel ? I18n.t('own.selected') : ''
+            }));
             this.setDragSource(cardEl, canAct && topCard ? `discard-${index}` : null);
             cardEl.onclick = () => this.handlers.onOwnDiscard(index);
             discardsContainer.appendChild(wrap);
@@ -648,7 +664,7 @@ const GameView = {
             btn.dataset.slot = `p${myPlayerId}-hand-${index}`;
             this.setDragSource(btn, canAct ? `hand-${index}` : null);
             btn.innerHTML = CardRenderer.renderCardHTML(card);
-            btn.setAttribute('aria-label', `Handkort ${CardRenderer.speakCard(card)}${isSelected ? ', valt' : ''}`);
+            btn.setAttribute('aria-label', I18n.t('own.handAria', { card: CardRenderer.speakCard(card), sel: isSelected ? I18n.t('own.selectedCard') : '' }));
             btn.onclick = () => this.handlers.onSelectCard('hand', index);
             handContainer.appendChild(btn);
         });
@@ -661,21 +677,27 @@ const GameView = {
 
     /* ---------- Draglogg ---------- */
 
+    /* Draget som text på spelarens eget språk. Loggen innehåller bara data, så alla ser den på sitt språk. */
     describeMove(move) {
-        const card = move.card && move.card.type === 'joker'
-            ? `Joker${move.card.använtVarde && move.to === 'center' ? ' (som ' + move.card.använtVarde + ')' : ''}`
-            : (move.card ? String(move.card.value) : 'ett kort');
+        let card;
+        if (move.card && move.card.type === 'joker') {
+            card = move.card.använtVarde && move.to === 'center'
+                ? I18n.t('move.jokerAs', { n: move.card.använtVarde })
+                : I18n.t('move.joker');
+        } else {
+            card = move.card ? String(move.card.value) : I18n.t('move.aCard');
+        }
 
         let from = '';
-        if (move.from === 'stock') from = ' från starthögen';
-        else if (move.from === 'discard') from = ` från slänghög ${move.fromIdx + 1}`;
+        if (move.from === 'stock') from = I18n.t('move.fromStock');
+        else if (move.from === 'discard') from = I18n.t('move.fromDiscard', { n: move.fromIdx + 1 });
 
         if (move.to === 'center') {
-            let text = `lade ${card}${from} på mitthög ${move.toIdx + 1}`;
-            if (move.completed) text += ' – högen nådde 12 och kasserades';
+            let text = I18n.t('move.toCenter', { card, from, n: move.toIdx + 1 });
+            if (move.completed) text += I18n.t('move.completed');
             return text;
         }
-        return `slängde ${card} på slänghög ${move.toIdx + 1}${move.forced ? ' (tiden tog slut)' : ''}`;
+        return I18n.t('move.toDiscard', { card, n: move.toIdx + 1 }) + (move.forced ? I18n.t('move.forced') : '');
     },
 
     renderMoveLog(state, myPlayerId) {
@@ -686,7 +708,7 @@ const GameView = {
         if (log.length === 0) {
             const li = document.createElement('li');
             li.className = 'move-log-empty';
-            li.textContent = 'Inga drag ännu.';
+            li.textContent = I18n.t('moveLog.empty');
             list.appendChild(li);
             return;
         }
@@ -695,7 +717,7 @@ const GameView = {
             const li = document.createElement('li');
             const player = state.players[move.player];
             const who = document.createElement('strong');
-            who.textContent = move.player === myPlayerId ? 'Du' : move.name;
+            who.textContent = move.player === myPlayerId ? I18n.t('common.you') : move.name;
             who.style.color = (player && player.color) || (move.player === myPlayerId ? Config.PLAYER_COLORS[0] : '#f8fafc');
             li.appendChild(who);
             li.appendChild(document.createTextNode(' ' + this.describeMove(move)));

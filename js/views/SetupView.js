@@ -50,6 +50,17 @@ const SetupView = {
         };
         this.el('toggle-ready-btn').onclick = () => handlers.onToggleReady();
         this.el('start-online-game-btn').onclick = () => handlers.onStartOnlineGame();
+
+        document.querySelectorAll('.lang-btn[data-lang]').forEach(btn => {
+            btn.onclick = () => handlers.onSetLanguage(btn.dataset.lang);
+        });
+    },
+
+    /* Markerar flaggan för det valda språket. */
+    setLanguageButtons(lang) {
+        document.querySelectorAll('.lang-btn[data-lang]').forEach(btn => {
+            btn.setAttribute('aria-pressed', btn.dataset.lang === lang ? 'true' : 'false');
+        });
     },
 
     /* ---------- Modal ---------- */
@@ -84,9 +95,12 @@ const SetupView = {
         this.el('online-room-id').value = value;
     },
 
-    setStatus(text) {
+    /* Statusraden i menyn. key: nyckel i språkfilen ('' tömmer raden). Följer med vid språkbyte. */
+    setStatus(key, params) {
         let status = this.el('online-status');
-        if (status) status.textContent = text;
+        if (!status) return;
+        if (key) I18n.setText(status, key, params);
+        else I18n.setRawText(status, '');
     },
 
     getSingleMode() {
@@ -183,10 +197,10 @@ const SetupView = {
         this.el('btn-create-room').style.display = visible ? 'block' : 'none';
     },
 
-    setJoinButton(text, handler) {
+    setJoinButton(key, handler) {
         let btnGamed = this.el('btn-join-room');
         if (btnGamed) {
-            btnGamed.textContent = text;
+            I18n.setText(btnGamed, key);
             btnGamed.onclick = handler;
         }
     },
@@ -217,7 +231,7 @@ const SetupView = {
         let toggleBtn = this.el('toggle-ready-btn');
         if (toggleBtn) {
             toggleBtn.disabled = false;
-            toggleBtn.textContent = 'Jag är REDO 👍';
+            I18n.setText(toggleBtn, 'lobby.ready');
             toggleBtn.style.background = '#16a34a';
         }
     },
@@ -225,27 +239,28 @@ const SetupView = {
     setReadyButtonWaiting() {
         let btn = this.el('toggle-ready-btn');
         btn.disabled = true;
-        btn.textContent = 'Du är REDO! ⏳ (Väntar på start)';
+        I18n.setText(btn, 'lobby.readyWaiting');
         btn.style.background = '#334155';
     },
 
+    /* Värdens inställningar som gästen ser. Texterna sätts med nycklar och följer med vid språkbyte. */
     renderGuestSettings(gMode, bTime, sSize, botLevel) {
-        const levels = { easy: 'Lätt', medium: 'Medel', hard: 'Svår' };
-        this.el('guest-view-bot-level').textContent = levels[botLevel] || levels.medium;
+        const levels = { easy: 'bot.easy', medium: 'bot.medium', hard: 'bot.hard' };
+        I18n.setText(this.el('guest-view-bot-level'), levels[botLevel] || levels.medium);
 
-        let modeText = gMode === 'blitz' ? 'Blitz (Tidsbegränsad)' : 'Standard';
-        this.el('guest-view-mode').textContent = modeText;
+        I18n.setText(this.el('guest-view-mode'), gMode === 'blitz' ? 'lobby.guestModeBlitz' : 'mode.standard');
 
         let blitzRow = this.el('guest-view-blitz-row');
         if (gMode === 'blitz') {
             blitzRow.style.display = 'block';
-            this.el('guest-view-blitz-time').textContent = bTime + ' sekunder';
+            I18n.setText(this.el('guest-view-blitz-time'), 'time.seconds', { n: parseInt(bTime, 10) || 0 });
         } else {
             blitzRow.style.display = 'none';
         }
 
-        let stockText = sSize === 'debug' ? '🛠️ Debug (2 kort i starthögen)' : sSize + ' kort i starthögen';
-        this.el('guest-view-stock').textContent = stockText;
+        const stockEl = this.el('guest-view-stock');
+        if (sSize === 'debug') I18n.setText(stockEl, 'lobby.guestStockDebug');
+        else I18n.setText(stockEl, 'lobby.stockOption', { cards: parseInt(sSize, 10) || 0 });
     },
 
     renderPlayerList(players, isHost) {
@@ -256,18 +271,18 @@ const SetupView = {
             let li = document.createElement('li');
             let statusText;
             if (p.isHost) {
-                statusText = '<span style="color:#f59e0b; font-weight:bold;">👑 Värd</span>';
+                statusText = `<span style="color:#f59e0b; font-weight:bold;">${I18n.t('lobby.host')}</span>`;
             } else if (p.isBot) {
-                statusText = '<span style="color:#94a3b8; font-weight:bold;">🤖 Bot</span>';
+                statusText = `<span style="color:#94a3b8; font-weight:bold;">${I18n.t('lobby.bot')}</span>`;
                 if (isHost) {
-                    statusText += ` <button class="lobby-remove-btn" data-remove-bot="${p.id}" title="Ta bort boten" aria-label="Ta bort ${ViewUtils.escapeHTML(p.name)}">✕</button>`;
+                    statusText += ` <button class="lobby-remove-btn" data-remove-bot="${p.id}" title="${I18n.t('lobby.removeBotTitle')}" aria-label="${ViewUtils.escapeHTML(I18n.t('lobby.removeBotAria', { name: p.name }))}">✕</button>`;
                 }
             } else if (p.disconnected) {
-                statusText = '<span style="color:#94a3b8; font-weight:bold;">📵 Frånkopplad</span>';
+                statusText = `<span style="color:#94a3b8; font-weight:bold;">${I18n.t('lobby.disconnected')}</span>`;
             } else if (p.isReady) {
-                statusText = '<span style="color:#4ade80; font-weight:bold;">✅ REDO</span>';
+                statusText = `<span style="color:#4ade80; font-weight:bold;">${I18n.t('lobby.isReady')}</span>`;
             } else {
-                statusText = '<span style="color:#f87171; font-weight:bold;">⏳ Inte redo</span>';
+                statusText = `<span style="color:#f87171; font-weight:bold;">${I18n.t('lobby.notReady')}</span>`;
             }
 
             li.innerHTML = `<span style="color: ${ViewUtils.escapeHTML(p.color)}; font-weight: bold;">${ViewUtils.escapeHTML(p.name)}</span><span>${statusText}</span>`;
@@ -282,31 +297,31 @@ const SetupView = {
     setPlayerCountTitle(count) {
         let countTitle = this.el('lobby-player-count-title');
         if (countTitle) {
-            countTitle.textContent = `Anslutna spelare (${count}/8):`;
+            I18n.setText(countTitle, 'lobby.playerCount', { count });
         }
     },
 
-    setStartButton(disabled, text) {
+    setStartButton(disabled, key, params) {
         let startBtn = this.el('start-online-game-btn');
         startBtn.disabled = disabled;
-        startBtn.textContent = text;
+        I18n.setText(startBtn, key, params);
     },
 
     /* ---------- Inställningar för nästa match (vinnarrutan) ---------- */
 
-    // Menyns val som går att ändra direkt i vinnarrutan: [id, rubrik].
+    // Menyns val som går att ändra direkt i vinnarrutan: [id, rubrikens nyckel].
     REMATCH_FIELDS: {
         single: [
-            ['single-game-mode', 'Spelläge'],
-            ['single-blitz-time', 'Blitz-tid per tur'],
-            ['single-player-count', 'Spelare & starthög'],
-            ['single-bot-level', 'Botarnas nivå']
+            ['single-game-mode', 'rematch.mode'],
+            ['single-blitz-time', 'rematch.blitz'],
+            ['single-player-count', 'rematch.players'],
+            ['single-bot-level', 'rematch.bots']
         ],
         online: [
-            ['online-game-mode', 'Spelläge'],
-            ['online-blitz-time', 'Blitz-tid per tur'],
-            ['online-stock-size', 'Starthög'],
-            ['online-bot-level', 'Botarnas nivå']
+            ['online-game-mode', 'rematch.mode'],
+            ['online-blitz-time', 'rematch.blitz'],
+            ['online-stock-size', 'rematch.stock'],
+            ['online-bot-level', 'rematch.bots']
         ]
     },
 
@@ -326,7 +341,7 @@ const SetupView = {
         const container = this.el('rematch-settings-fields');
         container.innerHTML = '';
 
-        fields.forEach(([sourceId, labelText]) => {
+        fields.forEach(([sourceId, labelKey]) => {
             const source = this.el(sourceId);
             const copy = source.cloneNode(true);
             copy.id = 'rematch-' + sourceId;
@@ -337,7 +352,7 @@ const SetupView = {
             row.dataset.field = sourceId;
             const label = document.createElement('label');
             label.htmlFor = copy.id;
-            label.textContent = labelText;
+            label.textContent = I18n.t(labelKey);
             row.appendChild(label);
             row.appendChild(copy);
             container.appendChild(row);
@@ -367,8 +382,12 @@ const SetupView = {
 
         const select = this.el(sizeId);
         const sizeText = select.options[select.selectedIndex] ? select.options[select.selectedIndex].text : '';
-        const parts = [isBlitz ? `Blitz ${this.el(blitzId).value} s` : text(modeId), sizeText, `Botar: ${text(botId)}`];
-        this.el('rematch-settings-summary').textContent = `⚙️ Nästa match: ${parts.join(' · ')}`;
+        const parts = [
+            isBlitz ? I18n.t('rematch.blitzPart', { s: this.el(blitzId).value }) : text(modeId),
+            sizeText,
+            I18n.t('rematch.botsPart', { level: text(botId) })
+        ];
+        I18n.setRawText(this.el('rematch-settings-summary'), I18n.t('rematch.summary', { parts: parts.join(' · ') }));
     },
 
     /* ---------- Rumskod ---------- */

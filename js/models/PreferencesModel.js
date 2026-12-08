@@ -4,6 +4,7 @@
 const PreferencesModel = {
     SOUND_KEY: 'stackout_sound',
     PILE_STYLE_KEY: 'stackout_pile_style',
+    LANGUAGE_KEY: 'stackout_language',
 
     isSoundOn() {
         try {
@@ -31,6 +32,21 @@ const PreferencesModel = {
     setMessyPiles(on) {
         try {
             localStorage.setItem(this.PILE_STYLE_KEY, on ? 'messy' : 'neat');
+        } catch (e) {}
+    },
+
+    /* Språket som spelaren själv har valt med flaggorna, eller null (då styr webbläsarens språk). */
+    getLanguage() {
+        try {
+            return localStorage.getItem(this.LANGUAGE_KEY);
+        } catch (e) {
+            return null;
+        }
+    },
+
+    setLanguage(lang) {
+        try {
+            localStorage.setItem(this.LANGUAGE_KEY, lang);
         } catch (e) {}
     }
 };

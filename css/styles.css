@@ -1123,3 +1123,48 @@ body.disco .section-card {
         transition-duration: 0.001ms !important;
     }
 }
+
+/* ---------- Språkval (flaggorna i menyn) ---------- */
+.lang-switch {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.35rem;
+    margin: -0.5rem -0.5rem 0.25rem 0;
+}
+
+.lang-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.25rem 0.45rem;
+    background: transparent;
+    border: 2px solid transparent;
+    border-radius: 8px;
+    color: #94a3b8;
+    font-size: 0.72rem;
+    font-weight: bold;
+    cursor: pointer;
+    opacity: 0.6;
+    transition: opacity 0.15s, border-color 0.15s, background 0.15s;
+}
+
+.lang-btn img {
+    width: 24px;
+    height: 16px;
+    object-fit: cover;
+    border-radius: 3px;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+
+.lang-btn:hover,
+.lang-btn:focus-visible {
+    opacity: 1;
+    background: rgba(148, 163, 184, 0.12);
+}
+
+.lang-btn[aria-pressed="true"] {
+    opacity: 1;
+    color: #f8fafc;
+    border-color: #38bdf8;
+    background: rgba(56, 189, 248, 0.12);
+}

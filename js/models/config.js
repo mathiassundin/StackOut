@@ -13,5 +13,7 @@ const Config = Object.freeze({
     MAX_PLAYERS: 8,
     // Antal drag som sparas i dragloggen (skickas med i spelläget till gästerna).
     MOVE_LOG_SIZE: 20,
-    INVALID_MOVE_TEXT: "Ogiltigt drag! Följ nummerordningen (eller använd Joker)."
+    // Det interna namnet på den mänskliga spelaren i single player. Det är också nyckeln
+    // för den sparade statistiken, så det är samma på alla språk; det visas som "Du"/"You".
+    SINGLE_PLAYER_NAME: "Du"
 });

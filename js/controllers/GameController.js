@@ -36,8 +36,8 @@ const GameController = {
         if (myTurn && !this.wasMyTurn) {
             if (PreferencesModel.isSoundOn()) SoundView.playTurn();
             // Värden och single player visar redan "Din tur!" när turen byts.
-            if (SessionModel.gameType === 'online' && !SessionModel.isHost) GameView.showToast("Din tur!");
-            GameView.announce("Din tur!");
+            if (SessionModel.gameType === 'online' && !SessionModel.isHost) GameView.showToast(I18n.t('toast.yourTurn'));
+            GameView.announce(I18n.t('toast.yourTurn'));
             // Ligger fliken i bakgrunden blinkar titeln och ikonen får en röd prick.
             AttentionView.alertTurn();
         } else if (!myTurn) {
@@ -58,7 +58,7 @@ const GameController = {
         }
     },
 
-    rejectMove(text = Config.INVALID_MOVE_TEXT) {
+    rejectMove(text = I18n.t('game.invalidMove')) {
         this.setMessage(text);
         GameView.announce(text);
         if (PreferencesModel.isSoundOn()) SoundView.playError();
@@ -83,7 +83,7 @@ const GameController = {
     showHint() {
         const state = GameModel.state;
         if (!this.canAct()) {
-            GameView.showToast(state.gameOver ? 'Spelet är slut.' : 'Vänta på din tur.');
+            GameView.showToast(I18n.t(state.gameOver ? 'hint.gameOver' : 'hint.wait'));
             return;
         }
         const me = SessionModel.myPlayerId;
@@ -91,21 +91,21 @@ const GameController = {
         if (!hint) return;
 
         const p = `p${me}`;
-        const cardName = (card) => card && card.type === 'joker' ? 'jokern' : (card ? String(card.value) : 'kortet');
+        const cardName = (card) => card && card.type === 'joker' ? I18n.t('hint.theJoker') : (card ? String(card.value) : I18n.t('hint.theCard'));
         if (hint.type === 'play') {
             const card = GameModel.getSelectableCard(me, hint.source, hint.index);
-            const from = hint.source === 'stock' ? 'din spelhög'
-                : hint.source === 'discard' ? `slänghög ${hint.index + 1}` : 'handen';
+            const from = hint.source === 'stock' ? I18n.t('hint.fromStock')
+                : hint.source === 'discard' ? I18n.t('hint.fromDiscard', { n: hint.index + 1 }) : I18n.t('hint.fromHand');
             const fromSlot = hint.source === 'stock' ? `${p}-stock`
                 : hint.source === 'discard' ? `${p}-discard-${hint.index}` : `${p}-hand-${hint.index}`;
             GameView.showHint([fromSlot, `center-${hint.center}`],
-                `💡 Tips: Lägg ${cardName(card)} från ${from} på mitthög ${hint.center + 1}.`);
+                I18n.t('hint.play', { card: cardName(card), from, n: hint.center + 1 }));
         } else {
             const card = state.players[me].hand[hint.handIndex];
             // Går något att spela är det bara jokrar, och dem är det oftast bäst att spara.
-            const intro = GameModel.hasAnyPlay(me) ? 'Spara jokrarna till senare.' : 'Inga fler kort går att spela.';
+            const intro = I18n.t(GameModel.hasAnyPlay(me) ? 'hint.saveJokers' : 'hint.noPlays');
             GameView.showHint([`${p}-hand-${hint.handIndex}`, `${p}-discard-${hint.discardIndex}`],
-                `💡 Tips: ${intro} Lägg ${cardName(card)} från handen på slänghög ${hint.discardIndex + 1} för att avsluta turen.`);
+                I18n.t('hint.discard', { intro, card: cardName(card), n: hint.discardIndex + 1 }));
         }
     },
 
@@ -148,13 +148,13 @@ const GameController = {
 
         let botNames = GameModel.shuffleNames(count - 1);
 
-        StatsModel.initLocalPlayers(["Du", ...botNames]);
+        StatsModel.initLocalPlayers([Config.SINGLE_PLAYER_NAME, ...botNames]);
 
         GameModel.createSinglePlayers(botNames);
         GameModel.dealStock(stockSize);
 
         GameModel.fillHand(0);
-        GameView.showToast("Nytt spel startat! Din tur.");
+        GameView.showToast(I18n.t('toast.newGame'));
         this.startBlitzTimerIfNeeded();
         this.updateUI();
     },
@@ -186,7 +186,7 @@ const GameController = {
 
         let currentP = GameModel.state.players[GameModel.state.turnIndex];
         if (currentP && currentP.isBot) {
-            GameView.showToast(`${currentP.name}s tur`);
+            GameView.showToast(I18n.t('toast.otherTurn', { name: currentP.name }));
             this.cancelPendingBotTurn();
             this.botTimer = setTimeout(() => {
                 this.botTimer = null;
@@ -194,9 +194,9 @@ const GameController = {
             }, this.BOT_DELAY_MS);
         } else if (currentP) {
             if (GameModel.state.turnIndex === SessionModel.myPlayerId) {
-                GameView.showToast("Din tur!");
+                GameView.showToast(I18n.t('toast.yourTurn'));
             } else {
-                GameView.showToast(`${currentP.name}s tur`);
+                GameView.showToast(I18n.t('toast.otherTurn', { name: currentP.name }));
             }
         }
     },
@@ -240,8 +240,8 @@ const GameController = {
 
         if (card) {
             GameModel.selectCard(SessionModel.myPlayerId, source, index);
-            let txt = card.type === 'joker' ? 'Joker' : card.value;
-            this.setMessage(`⭐ DIN TUR! Valt kort: ${txt}. Klicka på (eller dra till) en mitthög ELLER slänghög.`);
+            let txt = card.type === 'joker' ? I18n.t('move.joker') : card.value;
+            this.setMessage(I18n.t('game.selected', { card: txt }));
             this.updateUI();
         }
     },
@@ -367,9 +367,9 @@ const GameController = {
 
             if (!state.gameOver && currentP) {
                 let baseTxt = currentP.isBot || state.turnIndex !== SessionModel.myPlayerId
-                    ? `⏳ VÄNTAR PÅ TUR: Det är ${currentP.name}s tur.`
-                    : `⭐ DIN TUR!`;
-                GameView.setBannerText(`${baseTxt} [Blitz-tid kvar: ${GameModel.blitzTimeRemaining}s]`);
+                    ? I18n.t('blitz.waiting', { name: currentP.name })
+                    : I18n.t('blitz.mine');
+                GameView.setBannerText(I18n.t('blitz.left', { base: baseTxt, s: GameModel.blitzTimeRemaining }));
             }
 
             if (GameModel.blitzTimeRemaining <= 0) {
@@ -392,7 +392,7 @@ const GameController = {
         if (GameModel.state.gameOver) return;
         let playerName = GameModel.forceDiscardForCurrentPlayer();
         if (playerName) {
-            GameView.showToast(`${playerName} fick tidsbrist i Blitz!`);
+            GameView.showToast(I18n.t('toast.blitzTimeout', { name: GameView.displayName(playerName) }));
         }
         this.nextTurn();
         if (SessionModel.gameType === 'online' && SessionModel.isHost) {
@@ -403,10 +403,10 @@ const GameController = {
 
     /* ---------- Spelslut ---------- */
 
-    endGameWithWinner(winnerName, customMessage = null) {
+    endGameWithWinner(winnerName, reason = null) {
         this.stopBlitzTimer();
         this.cancelPendingBotTurn();
-        GameModel.setWinner(winnerName, customMessage);
+        GameModel.setWinner(winnerName, reason);
 
         StatsController.registerGameEndStats(winnerName);
 
@@ -453,7 +453,7 @@ const GameController = {
             const total = Math.round((state.endedAt - state.startedAt) / 1000);
             const min = Math.floor(total / 60);
             const sec = total % 60;
-            duration = min > 0 ? `${min} min ${sec} s` : `${sec} s`;
+            duration = min > 0 ? I18n.t('time.minSec', { min, sec }) : I18n.t('time.sec', { sec });
         }
         return { duration, rounds: state.currentRound, rows };
     },
@@ -463,14 +463,17 @@ const GameController = {
         let user = state.players[SessionModel.myPlayerId] || { name: '' };
         let iWon = state.winnerName === user.name;
 
-        let title = iWon ? "🏆 GRATTIS! DU VANN!" : "💔 SPELET ÄR SLUT!";
+        let title = I18n.t(iWon ? 'winner.youWon' : 'winner.gameOver');
         let text;
-        if (state.customWinMsg) {
+        if (state.winReason === 'lastStanding') {
+            text = iWon ? I18n.t('winner.lastStandingYou') : I18n.t('winner.lastStandingOther', { name: state.winnerName });
+        } else if (state.customWinMsg) {
+            // Från en värd med en äldre version av spelet, som skickade färdig text.
             text = state.customWinMsg;
         } else {
             text = iWon
-                ? "Du tömde din hög först och vann spelet!"
-                : `${state.winnerName} tömde sin hög först och vann spelet. Bättre lycka nästa gång!`;
+                ? I18n.t('winner.youText')
+                : I18n.t('winner.otherText', { name: state.winnerName });
         }
 
         const isOnline = SessionModel.gameType === 'online';
@@ -478,17 +481,17 @@ const GameController = {
         let note = '';
         if (!isOnline) {
             buttons = [
-                { label: 'Spela igen 🔄', action: 'play-again', primary: true },
-                { label: 'Tillbaka till Huvudmeny 🏠', action: 'menu' }
+                { label: I18n.t('winner.playAgain'), action: 'play-again', primary: true },
+                { label: I18n.t('winner.mainMenu'), action: 'menu' }
             ];
         } else if (SessionModel.isHost) {
             buttons = [
-                { label: 'Spela igen med samma spelare 🔄', action: 'play-again', primary: true },
-                { label: 'Tillbaka till Lobby 🏠', action: 'lobby' }
+                { label: I18n.t('winner.playAgainSame'), action: 'play-again', primary: true },
+                { label: I18n.t('winner.lobby'), action: 'lobby' }
             ];
         } else {
-            buttons = [{ label: 'Tillbaka till Lobby 🏠', action: 'lobby' }];
-            note = 'Värden kan starta en ny match direkt – då kommer du med automatiskt.';
+            buttons = [{ label: I18n.t('winner.lobby'), action: 'lobby' }];
+            note = I18n.t('winner.guestNote');
         }
 
         // Den som startar nästa match kan ändra inställningarna direkt i vinnarrutan.
@@ -508,7 +511,7 @@ const GameController = {
         SessionModel.hasLeftGame = true;
         this.cancelPendingBotTurn();
         let myUser = GameModel.state.players[SessionModel.myPlayerId];
-        let myName = myUser ? myUser.name : "En spelare";
+        let myName = myUser ? myUser.name : I18n.t('common.aPlayer');
 
         GameView.hideGameChat();
         GameView.setLeaveButtonVisible(false);
@@ -533,14 +536,14 @@ const GameController = {
 
         GameModel.markPlayerLeft(playerId);
 
-        NetworkController.broadcastSystemMessage(`${playerName} har lämnat spelet. Deras kort har lagts till i kasserade högen.`);
+        NetworkController.broadcastSystemMessage('sys.playerLeftGame', { name: playerName });
 
         let livingPlayers = GameModel.getLivingPlayers();
 
         // Oavsett hur många som började vinner den sista spelaren som är kvar.
         if (livingPlayers.length === 1 && !GameModel.state.gameOver) {
             let winner = livingPlayers[0];
-            this.endGameWithWinner(winner.name, `🏆 Du vann för du är ensam kvar i spelet!`);
+            this.endGameWithWinner(winner.name, 'lastStanding');
             return;
         }
 

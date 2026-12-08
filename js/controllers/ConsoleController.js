@@ -1,8 +1,9 @@
 /*
  * CONTROLLER – En hälsning och några roliga kommandon i webbläsarens konsol (F12).
  *
- * När sidan laddas skrivs en ASCII-logga och en hälsning ut. Kommandona finns på det
- * globala objektet `stackout`, t.ex. stackout.hjälp() eller stackout.konfetti().
+ * När sidan laddas skrivs en ASCII-logga och en hälsning ut på spelarens språk. Kommandona
+ * finns på det globala objektet `stackout`, med både svenska och engelska namn, t.ex.
+ * stackout.hjälp() / stackout.help() eller stackout.konfetti() / stackout.confetti().
  * Inga kommandon påverkar spelets regler, så de går inte att fuska med.
  */
 const ConsoleController = {
@@ -15,10 +16,11 @@ const ConsoleController = {
         ' |____/  ¤__| ¤__,_| ¤___||_|¤_¤ ¤___/  ¤__,_| ¤__|'
     ],
     // Bara vanliga tecken: kortfärgerna (♠♥♣) saknas i många konsoltypsnitt och förskjuter raderna.
+    // "{caption}" byts mot en text på spelarens språk.
     CARDS: [
         '  ┌─────┐┌─────┐┌─────┐┌─────┐',
         '  │1    ││2    ││3    ││12   │',
-        '  │     ││     ││     ││     │   …och högen är full!',
+        '  │     ││     ││     ││     │   {caption}',
         '  │    1││    2││    3││   12│',
         '  └─────┘└─────┘└─────┘└─────┘'
     ],
@@ -31,6 +33,10 @@ const ConsoleController = {
     STYLE_DIM: 'background:#0f172a; color:#cbd5e1; padding:2px 8px;',
     STYLE_TITLE: 'background:#0f172a; color:#38bdf8; font-weight:bold; font-size:14px; padding:4px 8px;',
 
+    // Kommandona i hjälplistan, i den här ordningen. Namnen och texterna finns i språkfilerna
+    // (console.cmd.* och console.desc.*).
+    HELP_ORDER: ['confetti', 'disco', 'hint', 'rules', 'cheat', 'language', 'version'],
+
     init() {
         try {
             this.printWelcome();
@@ -39,64 +45,61 @@ const ConsoleController = {
     },
 
     printWelcome() {
+        const t = (key, params) => I18n.t(key, params);
         const backslash = String.fromCharCode(92);
         const newline = String.fromCharCode(10);
         // Loggan, en tom rad och korten. Alla rader görs lika långa, så att bakgrunden blir
         // en jämn ruta även om konsolen inte stöder inline-block.
-        const lines = this.LOGO.map(l => l.replace(/¤/g, backslash)).concat([''], this.CARDS);
+        const cards = this.CARDS.map(l => l.replace('{caption}', t('console.cardsCaption')));
+        const lines = this.LOGO.map(l => l.replace(/¤/g, backslash)).concat([''], cards);
         const width = Math.max(...lines.map(l => l.length));
         console.log('%c' + lines.map(l => l.padEnd(width)).join(newline), this.STYLE_BANNER);
-        console.log('%cHej där, nyfikna själ! 👀 Du har kikat bakom korten.', this.STYLE_TEXT);
-        console.log('%cSkriv %cstackout.hjälp()%c för att se de hemliga kommandona.', this.STYLE_TEXT, this.STYLE_CMD, this.STYLE_TEXT);
+        console.log('%c' + t('console.hello'), this.STYLE_TEXT);
+        console.log('%c' + t('console.helpHint'), this.STYLE_TEXT, this.STYLE_CMD, this.STYLE_TEXT);
     },
 
     commands() {
         const self = this;
+        const t = (key, params) => I18n.t(key, params);
+
+        // Kommandona med engelska namn. Svenska namn läggs till nedan.
         const cmds = {
-            hjälp() {
-                console.log('%c🃏 StackOut – hemliga kommandon', self.STYLE_TITLE);
-                [
-                    ['stackout.konfetti()', 'Firar som om du just vunnit 🎉'],
-                    ['stackout.disco()', 'Slår på/av discoläge för korten 🪩'],
-                    ['stackout.tips()', 'Visar ett drag du kan göra 💡'],
-                    ['stackout.regler()', 'Reglerna i korthet 📖'],
-                    ['stackout.fuska()', 'Gör dig oslagbar (kanske) 😈'],
-                    ['stackout.version()', 'Vilken version som körs']
-                ].forEach(([cmd, text]) => console.log(`%c${cmd.padEnd(22)}%c${text}`, self.STYLE_CMD, self.STYLE_DIM));
+            help() {
+                console.log('%c' + t('console.helpTitle'), self.STYLE_TITLE);
+                self.HELP_ORDER.forEach(id => {
+                    const args = id === 'language' ? "('en')" : '()';
+                    const cmd = `stackout.${t('console.cmd.' + id)}${args}`;
+                    console.log(`%c${cmd.padEnd(24)}%c${t('console.desc.' + id)}`, self.STYLE_CMD, self.STYLE_DIM);
+                });
                 return '🃏';
             },
 
-            konfetti() {
+            confetti() {
                 EffectsView.confetti();
-                return '🎉 Grattis! (till vad vet ingen, men ändå)';
+                return t('console.confetti');
             },
 
             disco() {
                 const on = EffectsView.toggleDisco();
-                return on ? '🪩 Discoläge PÅ – skriv stackout.disco() igen för att stänga av' : '💡 Discoläge av. Tillbaka till vardagen.';
+                return t(on ? 'console.discoOn' : 'console.discoOff');
             },
 
-            tips() {
-                if (!GameController.isGameActive()) return 'Starta en match först, sen kan jag ge tips. 😉';
+            hint() {
+                if (!GameController.isGameActive()) return t('console.hintNoGame');
                 GameController.showHint();
-                return '💡 Kolla spelbordet!';
+                return t('console.hintShown');
             },
 
-            regler() {
-                console.log('%c📖 Regler i korthet', self.STYLE_TITLE);
-                [
-                    'Mål: bli först med att tömma din spelhög.',
-                    'Turen börjar med att handen fylls på till 5 kort.',
-                    'Bygg de fyra mitthögarna i ordning från 1 till 12. En hög som når 12 tas bort.',
-                    'Spela från spelhögen, handen och översta kortet på dina slänghögar.',
-                    'Jokrar kan användas som vilken siffra som helst.',
-                    'Avsluta turen genom att lägga ett handkort på en av dina fyra slänghögar.'
-                ].forEach(line => console.log('%c• ' + line, self.STYLE_TEXT));
+            rules() {
+                console.log('%c' + t('console.rulesTitle'), self.STYLE_TITLE);
+                for (let i = 1; i <= 6; i++) {
+                    console.log('%c• ' + t('console.rule' + i), self.STYLE_TEXT);
+                }
                 return '📖';
             },
 
-            fuska() {
-                const steps = ['Kopplar upp mot kortleken', 'Blandar om i hemlighet', 'Mutar botarna', 'Gömmer jokrar i ärmen'];
+            cheat() {
+                const steps = [1, 2, 3, 4].map(i => t('console.cheat' + i));
                 steps.forEach((step, i) => {
                     setTimeout(() => {
                         const done = Math.round(((i + 1) / steps.length) * 100);
@@ -104,19 +107,33 @@ const ConsoleController = {
                     }, (i + 1) * 600);
                 });
                 setTimeout(() => {
-                    console.log('%c🚨 FUSKDETEKTORN LARMADE! 🚨', self.BG + 'color:#f87171; font-weight:bold; font-size:16px;');
-                    console.log('%cBotarna har informerats och tittar nu misstänksamt på dig. 🤖👀\n(Skämt – det finns inget fusk här. Lycka till på riktigt! 😄)', self.STYLE_TEXT);
+                    console.log('%c' + t('console.cheatAlarm'), self.BG + 'color:#f87171; font-weight:bold; font-size:16px;');
+                    console.log('%c' + t('console.cheatBots'), self.STYLE_TEXT);
+                    console.log('%c' + t('console.cheatJoke'), self.STYLE_TEXT);
                 }, (steps.length + 1) * 600);
-                return '😈 Startar fuskprogrammet…';
+                return t('console.cheatStart');
+            },
+
+            /* Byter språk, precis som flaggorna i menyn. */
+            language(lang) {
+                const code = String(lang || '').toLowerCase().slice(0, 2);
+                if (!I18n.SUPPORTED.includes(code)) return t('console.languageUsage');
+                I18n.setLanguage(code);
+                return t('console.languageSet');
             },
 
             version() {
-                return `StackOut ${VersionController.runningVersion || '(okänd version – sidan körs som lokal fil)'}`;
+                return `StackOut ${VersionController.runningVersion || t('console.versionUnknown')}`;
             }
         };
-        // Samma kommando utan å/ä/ö, för tangentbord som saknar dem.
-        cmds.hjalp = cmds.hjälp;
-        cmds.help = cmds.hjälp;
+
+        // Svenska namn, också utan å/ä/ö för tangentbord som saknar dem.
+        cmds.hjälp = cmds.hjalp = cmds.help;
+        cmds.konfetti = cmds.confetti;
+        cmds.tips = cmds.hint;
+        cmds.regler = cmds.rules;
+        cmds.fuska = cmds.cheat;
+        cmds.språk = cmds.sprak = cmds.language;
         return cmds;
     }
 };

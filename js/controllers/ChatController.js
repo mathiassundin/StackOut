@@ -31,11 +31,11 @@ const ChatController = {
     sendText(rawText) {
         let safeText = ChatModel.validateAndCleanText(rawText);
         if (safeText === null) {
-            SetupView.setStatus("Ogiltigt meddelande! Endast ren text och chattens egna emojis är tillåtna.");
+            SetupView.setStatus('chat.invalid');
             return false;
         }
 
-        let senderName = 'Spelare';
+        let senderName = I18n.t('common.player');
         let senderColor = '#38bdf8';
 
         if (SessionModel.gameType === 'online') {
@@ -47,7 +47,7 @@ const ChatController = {
             }
         } else {
             const players = GameModel.state.players;
-            senderName = players[SessionModel.myPlayerId] ? players[SessionModel.myPlayerId].name : 'Du';
+            senderName = players[SessionModel.myPlayerId] ? players[SessionModel.myPlayerId].name : Config.SINGLE_PLAYER_NAME;
             senderColor = Config.PLAYER_COLORS[0];
         }
 
@@ -69,8 +69,13 @@ const ChatController = {
     },
 
     appendChatMessage(sender, text, isSystem = false, color = '#38bdf8', time = ChatModel.getTimestamp()) {
-        ChatView.appendMessage(sender, text, isSystem, color, time);
+        ChatView.addMessage({ sender, text, isSystem, color, time });
         // En snabbreaktion visas också som en bubbla vid avsändarens bräde.
         if (!isSystem && ChatModel.isReaction(text)) GameController.showReaction(sender, text);
+    },
+
+    /* Systemmeddelande som nyckel + värden. Det översätts när det visas, även efter ett språkbyte. */
+    appendSystemMessage(key, params = {}, time = ChatModel.getTimestamp()) {
+        ChatView.addMessage({ key, params, isSystem: true, time });
     }
 };

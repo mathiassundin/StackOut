@@ -42,15 +42,15 @@ const StatsModel = {
     },
 
     /*
-     * Single player: visa sparad statistik för "Du" och de botar som har spelat minst en match.
+     * Single player: visa sparad statistik för den egna spelaren (Config.SINGLE_PLAYER_NAME) och de botar som har spelat minst en match.
      */
     loadLocalOverview() {
-        const names = ["Du", ...Config.BOT_NAMES.map(n => `${n}(bot)`)];
+        const names = [Config.SINGLE_PLAYER_NAME, ...Config.BOT_NAMES.map(n => `${n}(bot)`)];
         this.roomStats = {};
         this.roomPlayersChronological = [];
         names.forEach(n => {
             const stats = this.loadLocalPlayerStats(n);
-            if (n === "Du" || stats.matches > 0) {
+            if (n === Config.SINGLE_PLAYER_NAME || stats.matches > 0) {
                 this.roomStats[n] = stats;
                 this.roomPlayersChronological.push(n);
             }

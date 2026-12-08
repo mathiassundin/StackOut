@@ -28,3 +28,19 @@ installeras på mobilen och datorn, och att single player fungerar utan internet
 - PWA-delarna kräver att sidan visas via http(s). Öppnad som lokal fil fungerar spelet som
   vanligt, men utan installation och versionskontroll.
 - `icons/icon.svg` och `icons/icon-maskable.svg` är källorna till PNG-ikonerna.
+
+## Språk
+
+Spelet finns på svenska (standard) och engelska. Första gången väljs språket från
+webbläsaren: börjar `navigator.language` med `sv` blir det svenska, annars engelska.
+Flaggorna i menyn (eller `stackout.language('en')` i konsolen) byter språk, och valet
+sparas på enheten.
+
+- Alla texter finns i `locales/sv.locale.js` och `locales/en.locale.js`, med samma nycklar
+  i båda. `{namn}` byts ut mot värden från koden.
+- I `index.html` märks texter med `data-i18n`, `data-i18n-html` och `data-i18n-attr`.
+  I koden används `I18n.t('nyckel', { namn: värde })`.
+- Språket är lokalt för varje spelare. Mellan spelarna skickas nycklar och data, inte
+  färdig text, så spelare med olika språk kan spela i samma rum.
+- Språkfilerna är JS i stället för JSON eftersom JSON inte kan läsas in när sidan öppnas
+  som lokal fil, och texterna måste finnas innan något ritas.

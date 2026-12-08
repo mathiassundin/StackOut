@@ -2,6 +2,9 @@
  * APP – Kopplar ihop vyer, modeller och controllers och startar appen.
  */
 (function () {
+    // Språket först: allt som ritas nedan (t.ex. emojiknapparna) använder redan rätt språk.
+    I18n.init();
+
     SetupView.bind({
         onShowSingleSetup: () => SetupController.showSingleSetup(),
         onShowOnlineSetup: () => SetupController.showOnlineSetup(),
@@ -19,8 +22,13 @@
         onAddBot: () => NetworkController.addBot(),
         onRemoveBot: (id) => NetworkController.removeBot(id),
         onToggleReady: () => NetworkController.toggleReadyStatus(),
-        onStartOnlineGame: () => NetworkController.startOnlineGameHost()
+        onStartOnlineGame: () => NetworkController.startOnlineGameHost(),
+        onSetLanguage: (lang) => I18n.setLanguage(lang)
     });
+    SetupView.setLanguageButtons(I18n.lang);
+    // Knapparna i spelbordets verktygsrad har text som beror på inställningarna (och språket).
+    GameView.setSoundButton(PreferencesModel.isSoundOn());
+    GameView.setPileStyleButton(PreferencesModel.isMessyPiles());
 
     StatsView.bind({
         onClose: () => StatsController.closeStatsModal(),
@@ -54,7 +62,22 @@
         emojiPattern: ChatModel.ALLOWED_EMOJI_REGEX
     });
 
-    GameModel.on('message', (text) => GameController.setMessage(text));
+    // Modellen skickar nycklar, inte text, så att meddelandet visas på spelarens språk.
+    GameModel.on('message', (key) => GameController.setMessage(I18n.t(key)));
+
+    /*
+     * Språket byttes (flaggorna i menyn eller stackout.language() i konsolen). Allt med
+     * data-i18n har redan översatts; här ritas det om som byggs av koden. Bara den här
+     * spelaren påverkas: inget skickas till de andra och spelets regler ändras inte.
+     */
+    I18n.onChange((lang) => {
+        SetupView.setLanguageButtons(lang);
+        ChatView.refreshLanguage();
+        GameView.setSoundButton(PreferencesModel.isSoundOn());
+        GameView.setPileStyleButton(PreferencesModel.isMessyPiles());
+        if (GameModel.state.players.length > 0) GameController.updateUI();
+        if (SetupView.isLobbyVisible()) NetworkController.updateLobbyUI();
+    });
 
     ViewUtils.blockTextCopying();
 

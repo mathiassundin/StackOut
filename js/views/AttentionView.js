@@ -5,7 +5,6 @@
  */
 const AttentionView = {
     BLINK_MS: 1000,
-    ALERT_TITLE: '⭐ Din tur! – StackOut',
     ALERT_ICON: 'icons/icon-alert.svg',
 
     baseTitle: 'StackOut',
@@ -35,11 +34,12 @@ const AttentionView = {
     alertTurn() {
         if (document.visibilityState === 'visible' || this.timer) return;
         this.setIcon(this.ALERT_ICON);
-        document.title = this.ALERT_TITLE;
+        const alertTitle = I18n.t('attention.title');
+        document.title = alertTitle;
         let on = true;
         this.timer = setInterval(() => {
             on = !on;
-            document.title = on ? this.ALERT_TITLE : this.baseTitle;
+            document.title = on ? alertTitle : this.baseTitle;
         }, this.BLINK_MS);
     },
 

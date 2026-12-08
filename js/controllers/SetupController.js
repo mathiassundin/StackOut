@@ -45,7 +45,7 @@ const SetupController = {
             SetupView.setInviteNoticeVisible(true);
 
             SetupView.setCreateRoomVisible(false);
-            SetupView.setJoinButton("Anslut till rum 🚪", () => this.connectWithLinkDirect(roomParam));
+            SetupView.setJoinButton('online.connect', () => this.connectWithLinkDirect(roomParam));
         } else {
             this.showMainMenu();
         }
@@ -54,7 +54,7 @@ const SetupController = {
     connectWithLinkDirect(roomParam) {
         let nick = SetupView.getNickname();
         if (!nick) {
-            SetupView.setStatus("Vänligen ange ditt spelarnamn först!");
+            SetupView.setStatus('status.enterNameFirst');
             return;
         }
         SetupView.setRoomIdInput(roomParam.toUpperCase());
@@ -73,7 +73,7 @@ const SetupController = {
         }
 
         SetupView.showMainMenuView();
-        SetupView.setJoinButton("Gå med i rum", () => this.handleOnlineAction('join'));
+        SetupView.setJoinButton('online.joinRoom', () => this.handleOnlineAction('join'));
         ChatView.clear();
 
         NetworkController.disconnect();
@@ -96,10 +96,10 @@ const SetupController = {
     handleOnlineAction(action) {
         let nick = SetupView.getNickname();
         if (!nick) {
-            SetupView.setStatus("Vänligen ange ett spelarnamn först!");
+            SetupView.setStatus('status.enterNameFirst');
             return;
         }
-        SetupView.setStatus("");
+        SetupView.setStatus('');
         if (action === 'create') {
             NetworkController.createOnlineRoom();
         } else if (action === 'join') {
@@ -109,6 +109,6 @@ const SetupController = {
 
     backToOnlineStep1() {
         SetupView.showOnlineStep1();
-        SetupView.setStatus("");
+        SetupView.setStatus('');
     }
 };

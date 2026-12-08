@@ -18,219 +18,188 @@
     <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
+    <!--
+        Texterna står på svenska här, men alla element med data-i18n* översätts av I18n
+        (js/i18n/I18n.js) från språkfilerna i locales/ när sidan laddas och när språket byts.
+    -->
 
     <!-- Setup Modal -->
     <div id="setup-modal" class="modal-overlay">
         <div class="modal-card">
+            <!-- Språkval: flaggorna byter språk direkt och valet sparas på enheten. -->
+            <div class="lang-switch" role="group" data-i18n-attr="aria-label:lang.label">
+                <button type="button" class="lang-btn" data-lang="sv" lang="sv" title="Svenska" aria-label="Svenska">
+                    <img src="icons/flag-se.svg" alt="" width="24" height="16"><span>SV</span>
+                </button>
+                <button type="button" class="lang-btn" data-lang="en" lang="en" title="English" aria-label="English">
+                    <img src="icons/flag-gb.svg" alt="" width="24" height="16"><span>EN</span>
+                </button>
+            </div>
+
             <h2>StackOut</h2>
 
-            <!-- Spelguiden: regler, styrning och tips. -->
+            <!-- Spelguiden: regler, styrning och tips. Innehållet finns i språkfilerna (guide.body). -->
             <details class="guide">
-                <summary>Regler & Hur man spelar 📖</summary>
-                <div class="guide-body">
-                    <p class="guide-lead"><strong>Mål:</strong> Bli först med att tömma din <strong>spelhög</strong>.</p>
-
-                    <h4>Korten</h4>
-                    <ul>
-                        <li>Kortleken har siffrorna <strong>1–12</strong> och <strong>jokrar (J)</strong>. En joker kan användas som vilken siffra som helst.</li>
-                        <li>Alla får en egen <strong>spelhög</strong> på 8–20 kort. Bara det översta kortet syns, och det är bara det som kan spelas.</li>
-                        <li>Du har också en <strong>hand</strong> med upp till 5 kort och fyra egna <strong>slänghögar</strong>.</li>
-                        <li>Mitt på bordet finns fyra <strong>mitthögar</strong> som alla spelar på.</li>
-                    </ul>
-
-                    <h4>Så går en tur till</h4>
-                    <ol>
-                        <li>Du får nya kort tills du har 5 på handen.</li>
-                        <li>Lägg kort på mitthögarna i nummerordning. En tom hög börjar med 1, sedan kommer 2, 3 och så vidare upp till 12. Du får spela från spelhögen, från handen och från översta kortet på dina slänghögar, så många kort du vill.</li>
-                        <li>Avsluta turen genom att lägga <strong>ett kort från handen</strong> på en av dina slänghögar. Sedan är det nästa spelares tur.</li>
-                    </ol>
-
-                    <h4>Bra att veta</h4>
-                    <ul>
-                        <li>En mitthög som når 12 är klar och tas bort från bordet. Korten blandas in i draghögen igen när den tar slut.</li>
-                        <li>Spelar du ut hela handen under din tur får du 5 nya kort direkt och kan fortsätta.</li>
-                        <li>På slänghögarna lägger du bara kort från handen. Därifrån kan bara det översta kortet spelas vidare.</li>
-                        <li><strong>Blitz:</strong> Varje tur har en tidsgräns. Tar tiden slut läggs ditt första handkort automatiskt på slänghög 1.</li>
-                    </ul>
-
-                    <h4>Så styr du</h4>
-                    <ul>
-                        <li><strong>Klicka</strong> på ett kort och sedan på högen det ska till, eller <strong>dra</strong> kortet dit. Högar där kortet får läggas lyser grönt.</li>
-                        <li>Fastnat? Tryck på <strong>💡 Tips</strong>, så visas ett drag du kan göra.</li>
-                        <li>Med tangentbordet flyttar <kbd>Tab</kbd> mellan korten, <kbd>Enter</kbd> väljer och <kbd>Esc</kbd> avmarkerar.</li>
-                    </ul>
-
-                    <h4>Tips för att vinna</h4>
-                    <ul>
-                        <li>Spela kortet från spelhögen så fort du kan. Det är bara den högen som avgör vem som vinner.</li>
-                        <li>Lägg korten i fallande ordning på slänghögarna, till exempel en 9 på en 10. Då kan du senare spela ut flera kort i rad därifrån.</li>
-                        <li>Spara jokrarna. De är mest värda när de hjälper dig att få ut ett kort från spelhögen.</li>
-                    </ul>
-
-                    <h4>Spela online</h4>
-                    <ul>
-                        <li>Skapa ett rum och dela koden eller länken. Ni kan vara 2–8 spelare och fylla ut med botar.</li>
-                        <li>Tappar du anslutningen mitt i en match hålls din plats i 60 sekunder.</li>
-                    </ul>
-                </div>
+                <summary data-i18n="guide.title">Regler & Hur man spelar 📖</summary>
+                <div class="guide-body" data-i18n-html="guide.body"></div>
             </details>
 
             <div id="setup-view-mode">
-                <p style="color: #94a3b8; margin-bottom: 1rem; font-size: 0.9rem;">Välj hur du vill spela:</p>
+                <p style="color: #94a3b8; margin-bottom: 1rem; font-size: 0.9rem;" data-i18n="menu.choose">Välj hur du vill spela:</p>
                 <div style="display: flex; flex-direction: column; gap: 0.75rem;">
-                    <button class="btn" style="background: #2563eb; font-size: 1rem; padding: 0.8rem;" data-action="show-single-setup">🤖 Single Player (mot botar)</button>
-                    <button class="btn" style="background: #0d9488; font-size: 1rem; padding: 0.8rem;" data-action="show-online-setup">🌐 Online Multiplayer (2-8 spelare)</button>
+                    <button class="btn" style="background: #2563eb; font-size: 1rem; padding: 0.8rem;" data-action="show-single-setup" data-i18n="menu.single">🤖 Single Player (mot botar)</button>
+                    <button class="btn" style="background: #0d9488; font-size: 1rem; padding: 0.8rem;" data-action="show-online-setup" data-i18n="menu.online">🌐 Online Multiplayer (2-8 spelare)</button>
                 </div>
             </div>
 
             <div id="setup-view-single" style="display: none;">
-                <h3 style="color: #38bdf8; margin-bottom: 0.75rem; font-size: 1.1rem;">Single Player</h3>
-                
-                <label style="display:block; text-align:left; font-size:0.85rem; margin-bottom:0.25rem;">Spelläge:</label>
+                <h3 style="color: #38bdf8; margin-bottom: 0.75rem; font-size: 1.1rem;" data-i18n="single.title">Single Player</h3>
+
+                <label style="display:block; text-align:left; font-size:0.85rem; margin-bottom:0.25rem;" data-i18n="setup.mode">Spelläge:</label>
                 <select id="single-game-mode">
-                    <option value="standard">Standard</option>
-                    <option value="blitz">Blitz (Tidsbegränsad tur)</option>
+                    <option value="standard" data-i18n="mode.standard">Standard</option>
+                    <option value="blitz" data-i18n="mode.blitz">Blitz (Tidsbegränsad tur)</option>
                 </select>
 
                 <div id="single-blitz-container" style="display: none; margin-bottom: 0.5rem;">
-                    <label style="display:block; text-align:left; font-size:0.85rem; margin-bottom:0.25rem;">Blitz-tid per tur:</label>
+                    <label style="display:block; text-align:left; font-size:0.85rem; margin-bottom:0.25rem;" data-i18n="setup.blitzTime">Blitz-tid per tur:</label>
                     <select id="single-blitz-time">
-                        <option value="10">10 sekunder</option>
-                        <option value="15">15 sekunder</option>
-                        <option value="20" selected>20 sekunder</option>
-                        <option value="30">30 sekunder</option>
+                        <option value="10" data-i18n="time.seconds" data-i18n-params='{"n":10}'>10 sekunder</option>
+                        <option value="15" data-i18n="time.seconds" data-i18n-params='{"n":15}'>15 sekunder</option>
+                        <option value="20" data-i18n="time.seconds" data-i18n-params='{"n":20}' selected>20 sekunder</option>
+                        <option value="30" data-i18n="time.seconds" data-i18n-params='{"n":30}'>30 sekunder</option>
                     </select>
                 </div>
 
-                <label style="display:block; text-align:left; font-size:0.85rem; margin-bottom:0.25rem;">Antal spelare & starthögens storlek:</label>
+                <label style="display:block; text-align:left; font-size:0.85rem; margin-bottom:0.25rem;" data-i18n="single.playerCount">Antal spelare & starthögens storlek:</label>
                 <select id="single-player-count">
-                    <option value="2">2 Spelare (20 kort i starthögen)</option>
-                    <option value="3">3 Spelare (16 kort i starthögen)</option>
-                    <option value="4">4 Spelare (12 kort i starthögen)</option>
-                    <option value="8_cards">2 Spelare (8 kort i starthögen)</option>
-                    <option value="debug">🛠️ Debug-läge (2 kort i starthögen)</option>
+                    <option value="2" data-i18n="single.playersOption" data-i18n-params='{"players":2,"cards":20}'>2 Spelare (20 kort i starthögen)</option>
+                    <option value="3" data-i18n="single.playersOption" data-i18n-params='{"players":3,"cards":16}'>3 Spelare (16 kort i starthögen)</option>
+                    <option value="4" data-i18n="single.playersOption" data-i18n-params='{"players":4,"cards":12}'>4 Spelare (12 kort i starthögen)</option>
+                    <option value="8_cards" data-i18n="single.playersOption" data-i18n-params='{"players":2,"cards":8}'>2 Spelare (8 kort i starthögen)</option>
+                    <option value="debug" data-i18n="setup.debug">🛠️ Debug-läge (2 kort i starthögen)</option>
                 </select>
 
-                <label for="single-bot-level" style="display:block; text-align:left; font-size:0.85rem; margin-bottom:0.25rem;">Botarnas nivå:</label>
+                <label for="single-bot-level" style="display:block; text-align:left; font-size:0.85rem; margin-bottom:0.25rem;" data-i18n="setup.botLevel">Botarnas nivå:</label>
                 <select id="single-bot-level">
-                    <option value="easy">Lätt – missar ibland drag</option>
-                    <option value="medium" selected>Medel</option>
-                    <option value="hard">Svår – planerar flera drag framåt</option>
+                    <option value="easy" data-i18n="bot.easyLong">Lätt – missar ibland drag</option>
+                    <option value="medium" data-i18n="bot.medium" selected>Medel</option>
+                    <option value="hard" data-i18n="bot.hardLong">Svår – planerar flera drag framåt</option>
                 </select>
-                <button class="btn" style="width: 100%; background: #475569; font-size: 0.9rem;" data-action="open-local-stats">📊 Din statistik</button>
+                <button class="btn" style="width: 100%; background: #475569; font-size: 0.9rem;" data-action="open-local-stats" data-i18n="single.stats">📊 Din statistik</button>
                 <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
-                    <button class="btn" style="background: #334155; flex: 1;" data-action="main-menu">Tillbaka</button>
-                    <button class="btn" style="flex: 2;" data-action="start-single-game">Starta Spel 🚀</button>
+                    <button class="btn" style="background: #334155; flex: 1;" data-action="main-menu" data-i18n="common.back">Tillbaka</button>
+                    <button class="btn" style="flex: 2;" data-action="start-single-game" data-i18n="setup.start">Starta Spel 🚀</button>
                 </div>
             </div>
 
             <div id="setup-view-online" style="display: none;">
-                <h3 style="color: #38bdf8; margin-bottom: 0.75rem; font-size: 1.1rem;">Online Multiplayer (2-8 spelare)</h3>
-                
+                <h3 style="color: #38bdf8; margin-bottom: 0.75rem; font-size: 1.1rem;" data-i18n="online.title">Online Multiplayer (2-8 spelare)</h3>
+
                 <div id="online-step-1">
-                    <div id="direct-invite-notice" style="display:none; color:#f59e0b; font-size:0.85rem; margin-bottom:0.5rem; font-weight:bold;">📩 Du har anslutit via inbjudningslänk! Ange ditt eget namn nedan:</div>
-                    <label style="display:block; text-align:left; font-size:0.85rem; margin-bottom:0.25rem;">Ditt spelarnamn:</label>
-                    <input type="text" id="online-nickname" placeholder="Ange ditt namn" value="">
-                    
+                    <div id="direct-invite-notice" style="display:none; color:#f59e0b; font-size:0.85rem; margin-bottom:0.5rem; font-weight:bold;" data-i18n="online.inviteNotice">📩 Du har anslutit via inbjudningslänk! Ange ditt eget namn nedan:</div>
+                    <label style="display:block; text-align:left; font-size:0.85rem; margin-bottom:0.25rem;" data-i18n="online.nickname">Ditt spelarnamn:</label>
+                    <input type="text" id="online-nickname" placeholder="Ange ditt namn" data-i18n-attr="placeholder:online.nicknamePlaceholder" value="">
+
                     <div style="display:flex; flex-direction:column; gap:0.5rem; margin-top: 0.5rem;">
-                        <button id="btn-create-room" class="btn" style="background: #2563eb;">Skapa rum</button>
-                        <button id="btn-join-room" class="btn" style="background: #16a34a;">Gå med i rum</button>
-                        <button class="btn" style="background: #334155;" data-action="main-menu">Tillbaka till huvudmeny 🏠</button>
+                        <button id="btn-create-room" class="btn" style="background: #2563eb;" data-i18n="online.createRoom">Skapa rum</button>
+                        <button id="btn-join-room" class="btn" style="background: #16a34a;" data-i18n="online.joinRoom">Gå med i rum</button>
+                        <button class="btn" style="background: #334155;" data-action="main-menu" data-i18n="online.backToMenu">Tillbaka till huvudmeny 🏠</button>
                     </div>
                 </div>
 
                 <div id="online-step-join" style="display: none; margin-top: 0.5rem;">
-                    <label style="display:block; text-align:left; font-size:0.85rem; margin-bottom:0.25rem;">Rumskod (5 tecken):</label>
-                    <input type="text" id="online-room-id" placeholder="t.ex. GV7F3" maxlength="5" style="text-transform: uppercase;">
+                    <label style="display:block; text-align:left; font-size:0.85rem; margin-bottom:0.25rem;" data-i18n="online.roomCode">Rumskod (5 tecken):</label>
+                    <input type="text" id="online-room-id" placeholder="t.ex. GV7F3" data-i18n-attr="placeholder:online.roomCodePlaceholder" maxlength="5" style="text-transform: uppercase;">
                     <div style="display: flex; gap: 0.5rem;">
-                        <button class="btn" style="background: #334155; flex: 1;" data-action="back-to-online-step1">Tillbaka</button>
-                        <button id="btn-submit-join" class="btn" style="flex: 2; background:#16a34a;">Anslut till rum 🚪</button>
+                        <button class="btn" style="background: #334155; flex: 1;" data-action="back-to-online-step1" data-i18n="common.back">Tillbaka</button>
+                        <button id="btn-submit-join" class="btn" style="flex: 2; background:#16a34a;" data-i18n="online.connect">Anslut till rum 🚪</button>
                     </div>
                 </div>
 
                 <div id="online-lobby-view" style="display: none;">
-                    <div style="font-size:0.85rem; color:#94a3b8; margin-bottom:0.25rem;">Dela rummet med kod eller länk:</div>
+                    <div style="font-size:0.85rem; color:#94a3b8; margin-bottom:0.25rem;" data-i18n="lobby.share">Dela rummet med kod eller länk:</div>
                     <div style="display:flex; gap:0.4rem; margin-bottom:0.75rem;">
                         <input type="text" id="display-room-code" readonly style="margin:0; text-align:center; font-weight:bold; color:#f59e0b; font-size:1.1rem; flex:1; letter-spacing: 2px;">
-                        
+
                         <div class="copy-button-container">
-                            <span id="copy-code-notice" class="copy-notice-overlay">Du har kopierat kod</span>
-                            <button class="btn" style="padding:0.4rem 0.6rem; background:#334155; font-size:0.8rem;" data-action="copy-room-code">Kod 📋</button>
+                            <span id="copy-code-notice" class="copy-notice-overlay" data-i18n="lobby.copiedCode">Du har kopierat koden</span>
+                            <button class="btn" style="padding:0.4rem 0.6rem; background:#334155; font-size:0.8rem;" data-action="copy-room-code" data-i18n="lobby.code">Kod 📋</button>
                         </div>
-                        
+
                         <div class="copy-button-container">
-                            <span id="copy-link-notice" class="copy-notice-overlay">Du har kopierat länken</span>
-                            <button class="btn" style="padding:0.4rem 0.6rem; background:#0d9488; font-size:0.8rem;" data-action="copy-room-link">Länk 🔗</button>
+                            <span id="copy-link-notice" class="copy-notice-overlay" data-i18n="lobby.copiedLink">Du har kopierat länken</span>
+                            <button class="btn" style="padding:0.4rem 0.6rem; background:#0d9488; font-size:0.8rem;" data-action="copy-room-link" data-i18n="lobby.link">Länk 🔗</button>
                         </div>
                     </div>
 
                     <div id="host-controls">
-                        <label style="display:block; text-align:left; font-size:0.85rem; margin-bottom:0.25rem;">Spelläge (Admin):</label>
+                        <label style="display:block; text-align:left; font-size:0.85rem; margin-bottom:0.25rem;" data-i18n="lobby.modeAdmin">Spelläge (Admin):</label>
                         <select id="online-game-mode">
-                            <option value="standard">Standard</option>
-                            <option value="blitz">Blitz (Tidsbegränsad tur)</option>
+                            <option value="standard" data-i18n="mode.standard">Standard</option>
+                            <option value="blitz" data-i18n="mode.blitz">Blitz (Tidsbegränsad tur)</option>
                         </select>
 
                         <div id="online-blitz-container" style="display: none; margin-bottom: 0.5rem;">
-                            <label style="display:block; text-align:left; font-size:0.85rem; margin-bottom:0.25rem;">Blitz-tid per tur:</label>
+                            <label style="display:block; text-align:left; font-size:0.85rem; margin-bottom:0.25rem;" data-i18n="setup.blitzTime">Blitz-tid per tur:</label>
                             <select id="online-blitz-time">
-                                <option value="10">10 sekunder</option>
-                                <option value="15">15 sekunder</option>
-                                <option value="20" selected>20 sekunder</option>
-                                <option value="30">30 sekunder</option>
+                                <option value="10" data-i18n="time.seconds" data-i18n-params='{"n":10}'>10 sekunder</option>
+                                <option value="15" data-i18n="time.seconds" data-i18n-params='{"n":15}'>15 sekunder</option>
+                                <option value="20" data-i18n="time.seconds" data-i18n-params='{"n":20}' selected>20 sekunder</option>
+                                <option value="30" data-i18n="time.seconds" data-i18n-params='{"n":30}'>30 sekunder</option>
                             </select>
                         </div>
 
-                        <label style="display:block; text-align:left; font-size:0.85rem; margin-bottom:0.25rem;">Storlek på starthög:</label>
+                        <label style="display:block; text-align:left; font-size:0.85rem; margin-bottom:0.25rem;" data-i18n="lobby.stockSize">Storlek på starthög:</label>
                         <select id="online-stock-size">
-                            <option value="20">20 kort i starthögen</option>
-                            <option value="16">16 kort i starthögen</option>
-                            <option value="12">12 kort i starthögen</option>
-                            <option value="8">8 kort i starthögen</option>
-                            <option value="debug">🛠️ Debug-läge (2 kort i starthögen)</option>
+                            <option value="20" data-i18n="lobby.stockOption" data-i18n-params='{"cards":20}'>20 kort i starthögen</option>
+                            <option value="16" data-i18n="lobby.stockOption" data-i18n-params='{"cards":16}'>16 kort i starthögen</option>
+                            <option value="12" data-i18n="lobby.stockOption" data-i18n-params='{"cards":12}'>12 kort i starthögen</option>
+                            <option value="8" data-i18n="lobby.stockOption" data-i18n-params='{"cards":8}'>8 kort i starthögen</option>
+                            <option value="debug" data-i18n="setup.debug">🛠️ Debug-läge (2 kort i starthögen)</option>
                         </select>
 
-                        <label for="online-bot-level" style="display:block; text-align:left; font-size:0.85rem; margin-bottom:0.25rem;">Botarnas nivå:</label>
+                        <label for="online-bot-level" style="display:block; text-align:left; font-size:0.85rem; margin-bottom:0.25rem;" data-i18n="setup.botLevel">Botarnas nivå:</label>
                         <select id="online-bot-level">
-                            <option value="easy">Lätt – missar ibland drag</option>
-                            <option value="medium" selected>Medel</option>
-                            <option value="hard">Svår – planerar flera drag framåt</option>
+                            <option value="easy" data-i18n="bot.easyLong">Lätt – missar ibland drag</option>
+                            <option value="medium" data-i18n="bot.medium" selected>Medel</option>
+                            <option value="hard" data-i18n="bot.hardLong">Svår – planerar flera drag framåt</option>
                         </select>
 
-                        <button id="add-bot-btn" class="btn" style="width: 100%; background: #475569; font-size: 0.9rem; margin-bottom: 0.75rem;">🤖 Lägg till bot</button>
+                        <button id="add-bot-btn" class="btn" style="width: 100%; background: #475569; font-size: 0.9rem; margin-bottom: 0.75rem;" data-i18n="lobby.addBot">🤖 Lägg till bot</button>
                     </div>
 
                     <div id="guest-controls-view" class="guest-settings-box" style="display: none;">
-                        <div><strong>Spelläge:</strong> <span id="guest-view-mode" style="color:#38bdf8;">Standard</span></div>
-                        <div id="guest-view-blitz-row" style="display:none;"><strong>Blitz-tid:</strong> <span id="guest-view-blitz-time" style="color:#f59e0b;">20s</span></div>
-                        <div><strong>Starthög:</strong> <span id="guest-view-stock" style="color:#38bdf8;">20 kort i starthögen</span></div>
-                        <div><strong>Botarnas nivå:</strong> <span id="guest-view-bot-level" style="color:#38bdf8;">Medel</span></div>
+                        <div><strong data-i18n="lobby.guestMode">Spelläge:</strong> <span id="guest-view-mode" style="color:#38bdf8;" data-i18n="mode.standard">Standard</span></div>
+                        <div id="guest-view-blitz-row" style="display:none;"><strong data-i18n="lobby.guestBlitz">Blitz-tid:</strong> <span id="guest-view-blitz-time" style="color:#f59e0b;">20s</span></div>
+                        <div><strong data-i18n="lobby.guestStock">Starthög:</strong> <span id="guest-view-stock" style="color:#38bdf8;" data-i18n="lobby.stockOption" data-i18n-params='{"cards":20}'>20 kort i starthögen</span></div>
+                        <div><strong data-i18n="lobby.guestBots">Botarnas nivå:</strong> <span id="guest-view-bot-level" style="color:#38bdf8;" data-i18n="bot.medium">Medel</span></div>
                     </div>
 
-                    <div id="lobby-player-count-title" style="text-align:left; font-size:0.85rem; margin-bottom:0.25rem; font-weight:bold;">Anslutna spelare (1/8):</div>
+                    <div id="lobby-player-count-title" style="text-align:left; font-size:0.85rem; margin-bottom:0.25rem; font-weight:bold;" data-i18n="lobby.playerCount" data-i18n-params='{"count":1}'>Anslutna spelare (1/8):</div>
                     <ul id="connected-players-list" class="lobby-list"></ul>
 
                     <div style="margin-bottom: 0.75rem;">
-                        <button class="btn" style="width: 100%; background: #475569; font-size: 0.9rem;" data-action="open-stats">📊 Spelarstatistik</button>
+                        <button class="btn" style="width: 100%; background: #475569; font-size: 0.9rem;" data-action="open-stats" data-i18n="lobby.roomStats">📊 Spelarstatistik</button>
                     </div>
 
                     <div id="ready-button-container" style="margin-bottom: 0.75rem; display: none;">
-                        <button id="toggle-ready-btn" class="btn" style="width: 100%; background: #16a34a; font-size: 1rem;">Jag är REDO 👍</button>
+                        <button id="toggle-ready-btn" class="btn" style="width: 100%; background: #16a34a; font-size: 1rem;" data-i18n="lobby.ready">Jag är REDO 👍</button>
                     </div>
 
                     <section class="chat-section" id="lobby-chat-section" style="margin-top:0.5rem; margin-bottom:0.75rem;">
-                        <h3 style="font-size: 0.85rem; color: #38bdf8; text-align: left;">Lobbychat</h3>
+                        <h3 style="font-size: 0.85rem; color: #38bdf8; text-align: left;" data-i18n="lobby.chat">Lobbychat</h3>
                         <div id="chat-messages" class="chat-messages"></div>
                         <div class="emoji-bar" data-emoji-for="chat-input"></div>
                         <div class="chat-input-row" style="margin-top:0.3rem;">
-                            <input type="text" id="chat-input" placeholder="Skriv meddelande..." maxlength="200">
-                            <button class="btn" style="padding: 0.3rem 0.6rem; font-size:0.8rem;" data-action="send-chat">Skicka</button>
+                            <input type="text" id="chat-input" placeholder="Skriv meddelande..." data-i18n-attr="placeholder:chat.placeholder" maxlength="200">
+                            <button class="btn" style="padding: 0.3rem 0.6rem; font-size:0.8rem;" data-action="send-chat" data-i18n="chat.send">Skicka</button>
                         </div>
                     </section>
 
                     <div style="display: flex; gap: 0.5rem;">
-                        <button class="btn" style="background: #334155; flex: 1;" data-action="main-menu">Avbryt</button>
-                        <button id="start-online-game-btn" class="btn" style="flex: 2;" disabled>Starta Spel 🚀</button>
+                        <button class="btn" style="background: #334155; flex: 1;" data-action="main-menu" data-i18n="common.cancel">Avbryt</button>
+                        <button id="start-online-game-btn" class="btn" style="flex: 2;" disabled data-i18n="setup.start">Starta Spel 🚀</button>
                     </div>
                 </div>
 
@@ -245,21 +214,21 @@
     <div id="stats-modal" class="modal-overlay" style="display: none;">
         <div class="modal-card">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
-                <h2 id="stats-title" style="margin: 0; font-size: 1.2rem;">📊 Rumsstatistik</h2>
-                <button class="btn" style="background: #334155; padding: 0.2rem 0.6rem; font-size: 0.8rem; min-height: auto;" data-action="close-stats">✕</button>
+                <h2 id="stats-title" style="margin: 0; font-size: 1.2rem;" data-i18n="stats.roomTitle">📊 Rumsstatistik</h2>
+                <button class="btn" style="background: #334155; padding: 0.2rem 0.6rem; font-size: 0.8rem; min-height: auto;" data-action="close-stats" data-i18n-attr="aria-label:common.close">✕</button>
             </div>
-            <p id="stats-description" style="font-size: 0.8rem; color: #94a3b8; margin-bottom: 0.75rem; text-align: left;">Statistik för alla spelare som varit med i detta rum:</p>
-            
+            <p id="stats-description" style="font-size: 0.8rem; color: #94a3b8; margin-bottom: 0.75rem; text-align: left;" data-i18n="stats.roomDesc">Statistik för alla spelare som varit med i detta rum:</p>
+
             <div style="overflow-x: auto;">
                 <table class="stats-table">
                     <thead>
                         <tr>
-                            <th data-sort="name">Spelare ↕</th>
-                            <th data-sort="matches">Matcher ↕</th>
-                            <th data-sort="wins">Vinster ↕</th>
-                            <th data-sort="losses">Förluster ↕</th>
-                            <th data-sort="winRate">% V ↕</th>
-                            <th data-sort="lossRate">% F ↕</th>
+                            <th data-sort="name" data-i18n="stats.colPlayer">Spelare ↕</th>
+                            <th data-sort="matches" data-i18n="stats.colMatches">Matcher ↕</th>
+                            <th data-sort="wins" data-i18n="stats.colWins">Vinster ↕</th>
+                            <th data-sort="losses" data-i18n="stats.colLosses">Förluster ↕</th>
+                            <th data-sort="winRate" data-i18n="stats.colWinRate">% V ↕</th>
+                            <th data-sort="lossRate" data-i18n="stats.colLossRate">% F ↕</th>
                         </tr>
                     </thead>
                     <tbody id="stats-table-body">
@@ -268,7 +237,7 @@
             </div>
 
             <div style="margin-top: 1rem;">
-                <button id="stats-back-btn" class="btn" style="width: 100%; background: #2563eb;" data-action="close-stats">Tillbaka till lobbyn 🏠</button>
+                <button id="stats-back-btn" class="btn" style="width: 100%; background: #2563eb;" data-action="close-stats" data-i18n="stats.backLobby">Tillbaka till lobbyn 🏠</button>
             </div>
         </div>
     </div>
@@ -276,13 +245,13 @@
     <!-- Winner Modal -->
     <div id="winner-modal" class="modal-overlay" style="display: none;">
         <div class="modal-card">
-            <h2 id="winner-title">🏆 Vinnare!</h2>
+            <h2 id="winner-title" data-i18n="winner.defaultTitle">🏆 Vinnare!</h2>
             <p id="winner-text" style="margin-bottom: 1rem; font-size: 1.1rem;"></p>
             <!-- Sammanfattning av matchen (fylls i av GameView) -->
             <div id="winner-summary" class="winner-summary" style="display: none;"></div>
             <!-- Inställningar för nästa match: kopior av menyns val (SetupView.renderRematchSettings) -->
             <details id="rematch-settings" class="rematch-settings" style="display: none;">
-                <summary id="rematch-settings-summary">⚙️ Inställningar för nästa match</summary>
+                <summary id="rematch-settings-summary" data-i18n="rematch.title">⚙️ Inställningar för nästa match</summary>
                 <div id="rematch-settings-fields" class="rematch-settings-fields"></div>
             </details>
             <div style="display: flex; flex-direction: column; gap: 0.6rem;" id="winner-modal-buttons"></div>
@@ -290,16 +259,16 @@
         </div>
     </div>
 
-    <div id="toast-banner" class="toast-banner" aria-hidden="true">Din tur!</div>
+    <div id="toast-banner" class="toast-banner" aria-hidden="true" data-i18n="toast.yourTurn">Din tur!</div>
 
     <!-- Uppläsning för skärmläsare (syns inte): drag, turbyten och felmeddelanden. -->
     <div id="sr-announcer" class="sr-only" aria-live="polite"></div>
 
     <!-- Visas när en nyare version av spelet finns (VersionController). -->
     <div id="update-banner" class="update-banner" role="alert" style="display: none;">
-        <span id="update-banner-text">En ny version av StackOut finns.</span>
-        <button id="update-banner-btn" class="btn">Uppdatera</button>
-        <button id="update-banner-close" class="update-banner-close" aria-label="Stäng">✕</button>
+        <span id="update-banner-text" data-i18n="update.text">En ny version av StackOut finns.</span>
+        <button id="update-banner-btn" class="btn" data-i18n="update.button">Uppdatera</button>
+        <button id="update-banner-close" class="update-banner-close" aria-label="Stäng" data-i18n-attr="aria-label:common.close">✕</button>
     </div>
 
     <header>
@@ -309,25 +278,25 @@
     <main id="game-layout" class="game-layout">
         <div class="game-container">
             <div id="connection-notice" class="connection-notice" role="alert" style="display: none;"></div>
-            <div id="turn-banner-box" class="turn-banner-box">Välkommen! Välj spelläge i menyn.</div>
+            <div id="turn-banner-box" class="turn-banner-box" data-i18n="game.welcome">Välkommen! Välj spelläge i menyn.</div>
 
             <section class="section-card">
-                <h2 class="section-title">Motståndare</h2>
+                <h2 class="section-title" data-i18n="game.opponents">Motståndare</h2>
                 <div id="opponents-container" class="opponents-grid"></div>
             </section>
 
             <section class="section-card">
-                <h2 class="section-title">Gemensamt Spelbord</h2>
+                <h2 class="section-title" data-i18n="game.table">Gemensamt Spelbord</h2>
                 <div class="center-info-bar">
-                    <span id="round-display" style="color: #38bdf8;">Omgång: 1</span>
-                    <span id="deck-count">Draghög: 162</span>
-                    <span id="recycle-count" style="color: #94a3b8;">Kasserade: 0</span>
+                    <span id="round-display" style="color: #38bdf8;" data-i18n="game.round" data-i18n-params='{"n":1}'>Omgång: 1</span>
+                    <span id="deck-count" data-i18n="game.deck" data-i18n-params='{"n":162}'>Draghög: 162</span>
+                    <span id="recycle-count" style="color: #94a3b8;" data-i18n="game.recycle" data-i18n-params='{"n":0}'>Kasserade: 0</span>
                     <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
-                        <button id="hint-btn" class="btn" style="padding: 0.2rem 0.6rem; min-height: 32px; font-size: 0.8rem; background: #a16207; display: none;" title="Visa ett drag du kan göra">💡 Tips</button>
+                        <button id="hint-btn" class="btn" style="padding: 0.2rem 0.6rem; min-height: 32px; font-size: 0.8rem; background: #a16207; display: none;" title="Visa ett drag du kan göra" data-i18n="hint.button" data-i18n-attr="title:hint.buttonTitle">💡 Tips</button>
                         <button id="pile-style-btn" class="btn" style="padding: 0.2rem 0.6rem; min-height: 32px; font-size: 0.8rem; background: #334155;" aria-pressed="false">Högar: Raka</button>
                         <button id="sound-toggle-btn" class="btn" style="padding: 0.2rem 0.6rem; min-height: 32px; font-size: 0.9rem; background: #334155;" title="Ljud på – klicka för att stänga av" aria-label="Ljud på – klicka för att stänga av">🔊</button>
-                        <button id="leave-game-btn" class="btn" style="padding: 0.2rem 0.6rem; min-height: 32px; font-size: 0.8rem; background: #b91c1c; display: none;">Lämna</button>
-                        <button id="in-game-menu-btn" class="btn" style="padding: 0.2rem 0.6rem; min-height: 32px; font-size: 0.8rem; display: none;">Meny</button>
+                        <button id="leave-game-btn" class="btn" style="padding: 0.2rem 0.6rem; min-height: 32px; font-size: 0.8rem; background: #b91c1c; display: none;" data-i18n="game.leave">Lämna</button>
+                        <button id="in-game-menu-btn" class="btn" style="padding: 0.2rem 0.6rem; min-height: 32px; font-size: 0.8rem; display: none;" data-i18n="game.menu">Meny</button>
                     </div>
                 </div>
                 <div class="center-piles" id="center-piles-container"></div>
@@ -335,27 +304,27 @@
 
             <section id="local-player-section" class="section-card">
                 <h2 class="section-title">
-                    <span id="local-reaction-anchor" class="reaction-anchor"><span id="local-player-name">Din Spelplan (Du)</span></span>
-                    <span id="player-stock-count" style="color:#38bdf8;">Kort kvar: 20</span>
+                    <span id="local-reaction-anchor" class="reaction-anchor"><span id="local-player-name" data-i18n="game.myBoardEmpty">Din Spelplan</span></span>
+                    <span id="player-stock-count" style="color:#38bdf8;" data-i18n="game.cardsLeft" data-i18n-params='{"n":20}'>Kort kvar: 20</span>
                 </h2>
 
                 <div class="play-area">
                     <div class="sub-group">
-                        <h3>Min spelhög</h3>
+                        <h3 data-i18n="game.myStock">Min spelhög</h3>
                         <div style="display: flex; gap: 1rem; align-items: center;">
-                            <div id="player-stock-top" class="card empty-slot">Inget</div>
-                            <div style="font-size: 0.75rem; color: #94a3b8;">Klicka eller dra för att spela kortet från starthögen.</div>
+                            <div id="player-stock-top" class="card empty-slot" data-i18n="game.stockNone">Inget</div>
+                            <div style="font-size: 0.75rem; color: #94a3b8;" data-i18n="game.stockHelp">Klicka eller dra för att spela kortet från starthögen.</div>
                         </div>
                     </div>
 
                     <div class="sub-group">
-                        <h3>Dina 4 Slänghögar (Avsluta turen här)</h3>
+                        <h3 data-i18n="game.myDiscards">Dina 4 Slänghögar (Avsluta turen här)</h3>
                         <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;" id="player-discards-container"></div>
                     </div>
                 </div>
 
                 <div class="sub-group" style="margin-top: 0.75rem;">
-                    <h3>Din Hand</h3>
+                    <h3 data-i18n="game.myHand">Din Hand</h3>
                     <div class="hand-container" id="player-hand-container"></div>
                 </div>
             </section>
@@ -363,18 +332,18 @@
 
         <aside class="game-sidebar">
             <section class="chat-section game-chat-section" id="game-chat-section" style="display: none;">
-                <h3 style="font-size: 0.9rem; color: #38bdf8; text-align: left;">Spelchat</h3>
+                <h3 style="font-size: 0.9rem; color: #38bdf8; text-align: left;" data-i18n="chat.gameTitle">Spelchat</h3>
                 <div id="game-chat-messages" class="chat-messages"></div>
                 <div class="emoji-bar" data-emoji-for="game-chat-input"></div>
                 <div class="chat-input-row" style="margin-top:0.3rem;">
-                    <input type="text" id="game-chat-input" placeholder="Skriv ett meddelande i spelet..." maxlength="200">
-                    <button class="btn" style="padding: 0.4rem 0.8rem;" data-action="send-chat">Skicka</button>
+                    <input type="text" id="game-chat-input" placeholder="Skriv ett meddelande i spelet..." data-i18n-attr="placeholder:chat.gamePlaceholder" maxlength="200">
+                    <button class="btn" style="padding: 0.4rem 0.8rem;" data-action="send-chat" data-i18n="chat.send">Skicka</button>
                 </div>
             </section>
 
             <!-- Draggloggen är hopfälld från början men kan öppnas när som helst. -->
             <details class="move-log" id="move-log">
-                <summary class="move-log-title">Senaste drag</summary>
+                <summary class="move-log-title" data-i18n="moveLog.title">Senaste drag</summary>
                 <ol id="move-log-list" class="move-log-list"></ol>
             </details>
         </aside>
@@ -387,6 +356,11 @@
     <script src="js/models/StatsModel.js"></script>
     <script src="js/models/ChatModel.js"></script>
     <script src="js/models/PreferencesModel.js"></script>
+
+    <!-- Språk: modulen först, sedan språkfilerna som registrerar sina texter -->
+    <script src="js/i18n/I18n.js"></script>
+    <script src="locales/sv.locale.js"></script>
+    <script src="locales/en.locale.js"></script>
 
     <!-- View -->
     <script src="js/views/ViewUtils.js"></script>

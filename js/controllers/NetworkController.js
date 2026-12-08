@@ -43,8 +43,8 @@ const NetworkController = {
     /* VÄRDEN: Skapar rum med standard PeerJS (direkt P2P) */
     createOnlineRoom() {
         const S = SessionModel;
-        let nick = SetupView.getNickname() || 'Spelare 1';
-        SetupView.setStatus("Skapar online-rum...");
+        let nick = SetupView.getNickname() || I18n.t('common.player1');
+        SetupView.setStatus('status.creatingRoom');
 
         let shortRoomId = S.generateRoomCode();
 
@@ -61,7 +61,7 @@ const NetworkController = {
                 // 'open' kommer igen när värden har återanslutit till PeerJS-servern.
                 // Rummet och alla anslutningar finns kvar, så inget ska nollställas.
                 if (roomOpened) {
-                    SetupView.setStatus("");
+                    SetupView.setStatus('');
                     return;
                 }
                 roomOpened = true;
@@ -78,8 +78,8 @@ const NetworkController = {
                 SetupView.showHostLobby(id);
 
                 this.updateLobbyUI();
-                ChatController.appendChatMessage("System", `${nick} har skapat rummet.`, true, '#38bdf8', ChatModel.getTimestamp());
-                SetupView.setStatus("");
+                ChatController.appendSystemMessage('sys.roomCreated', { name: nick });
+                SetupView.setStatus('');
                 this.startHeartbeat();
             });
 
@@ -104,7 +104,7 @@ const NetworkController = {
                     if (err.type === 'unavailable-id') {
                         this.createOnlineRoom();
                     } else {
-                        SetupView.setStatus("Fel vid skapande av rum: " + err.type);
+                        SetupView.setStatus('status.createError', { type: err.type });
                     }
                     return;
                 }
@@ -112,12 +112,12 @@ const NetworkController = {
                 // Rummet finns redan. 'unavailable-id' här betyder att servern ännu inte har släppt
                 // vår gamla anslutning; då försöker vi igen i stället för att skapa ett nytt rum.
                 if (err.type === 'unavailable-id' || this.SERVER_ERROR_TYPES.includes(err.type)) {
-                    SetupView.setStatus("Tappade kontakten med servern – återansluter...");
+                    SetupView.setStatus('status.serverLost');
                     this.scheduleReconnect(peer);
                 }
             });
         } catch (e) {
-            SetupView.setStatus("Fel vid skapande av rum.");
+            SetupView.setStatus('status.createErrorGeneric');
         }
     },
 
@@ -178,7 +178,7 @@ const NetworkController = {
         this.removeLobbyEntry(leftPlayer);
         this.broadcastLobby();
         if (!this.removePlayerFromGame(leftPlayer.name)) {
-            this.broadcastSystemMessage(`${leftPlayer.name} har lämnat lobbyn.`);
+            this.broadcastSystemMessage('sys.leftLobby', { name: leftPlayer.name });
         }
     },
 
@@ -190,7 +190,7 @@ const NetworkController = {
 
         const seconds = Math.round(this.REJOIN_GRACE_MS / 1000);
         this.broadcastLobby();
-        this.broadcastSystemMessage(`${entry.name} tappade anslutningen. Platsen hålls i ${seconds} sekunder.`);
+        this.broadcastSystemMessage('sys.away', { name: entry.name, seconds });
 
         if (GameModel.state.turnIndex === seat && !GameModel.state.gameOver) {
             GameController.nextTurn();
@@ -212,7 +212,7 @@ const NetworkController = {
         this.removeLobbyEntry(entry);
         this.broadcastLobby();
         if (!this.removePlayerFromGame(name)) {
-            this.broadcastSystemMessage(`${name} har lämnat lobbyn.`);
+            this.broadcastSystemMessage('sys.leftLobby', { name });
         }
     },
 
@@ -258,7 +258,7 @@ const NetworkController = {
 
         this.broadcastLobby();
         this.broadcastStatsSync();
-        if (wasAway) this.broadcastSystemMessage(`${entry.name} är tillbaka i spelet.`);
+        if (wasAway) this.broadcastSystemMessage('sys.back', { name: entry.name });
         this.broadcastState();
         GameController.updateUI();
     },
@@ -282,7 +282,7 @@ const NetworkController = {
         StatsModel.ensurePlayer(name);
         this.broadcastLobby();
         this.broadcastStatsSync();
-        this.broadcastSystemMessage(`${name} har lagts till i lobbyn.`);
+        this.broadcastSystemMessage('sys.botAdded', { name });
     },
 
     removeBot(id) {
@@ -292,7 +292,7 @@ const NetworkController = {
         if (!bot) return;
         this.removeLobbyEntry(bot);
         this.broadcastLobby();
-        this.broadcastSystemMessage(`${bot.name} har tagits bort från lobbyn.`);
+        this.broadcastSystemMessage('sys.botRemoved', { name: bot.name });
     },
 
     /* ---------- Rum (gäst) ---------- */
@@ -338,9 +338,9 @@ const NetworkController = {
             // Under återanslutning tar nästa försök över.
             if (conn !== S.hostConnection || S.rejoining) return;
             if (S.pendingJoin) {
-                this.failJoin("Kunde inte ansluta till rummet.");
+                this.failJoin('status.connectFailed');
             } else {
-                SetupView.setStatus("Kunde inte ansluta till rummet.");
+                SetupView.setStatus('status.connectFailed');
             }
         });
 
@@ -358,11 +358,11 @@ const NetworkController = {
         let nick = SetupView.getNickname();
 
         if (!roomId || roomId.length !== 5) {
-            SetupView.setStatus("Ange en giltig rumskod på 5 tecken!");
+            SetupView.setStatus('status.invalidRoomCode');
             return;
         }
         if (!nick) {
-            SetupView.setStatus("Ange ditt spelarnamn först!");
+            SetupView.setStatus('status.enterNameFirst');
             return;
         }
 
@@ -370,7 +370,7 @@ const NetworkController = {
         // och kunde göra att värden kastade ut gästen.
         if (S.pendingJoin || S.rejoining) return;
 
-        SetupView.setStatus("Ansluter...");
+        SetupView.setStatus('status.connecting');
 
         if (S.hostConnection) {
             const oldConn = S.hostConnection;
@@ -385,7 +385,7 @@ const NetworkController = {
             clearTimeout(this.joinTimeout);
             this.joinTimeout = setTimeout(() => {
                 if (S.pendingJoin) {
-                    this.failJoin("Fick inget svar från värden. Kontrollera rumskoden och försök igen.");
+                    this.failJoin('status.noAnswer');
                 }
             }, this.JOIN_TIMEOUT_MS);
 
@@ -393,7 +393,7 @@ const NetworkController = {
                 if (S.peer !== peer || !S.pendingJoin) return;
                 S.isMyReadyStatus = false;
                 const conn = this.openHostConnection(peer, roomId, () => ({ type: 'JOIN_LOBBY', name: nick, peerId: S.myPeerId }));
-                if (!conn) this.failJoin("Kunde inte ansluta till rummet.");
+                if (!conn) this.failJoin('status.connectFailed');
             };
 
             if (peer.open) {
@@ -402,7 +402,7 @@ const NetworkController = {
                 peer.once('open', () => executeConnect());
             }
         } catch (e) {
-            this.failJoin("Kunde inte ansluta till rummet.");
+            this.failJoin('status.connectFailed');
         }
     },
 
@@ -411,20 +411,18 @@ const NetworkController = {
         // Under återanslutning ignoreras de: nästa försök görs ändå efter en stund.
         peer.on('error', (err) => {
             if (SessionModel.peer !== peer || !SessionModel.pendingJoin) return;
-            let msg;
             if (err.type === 'peer-unavailable') {
-                msg = "Rummet hittades inte. Kontrollera rumskoden och att värden fortfarande har rummet öppet.";
+                this.failJoin('status.roomNotFound');
             } else if (this.SERVER_ERROR_TYPES.includes(err.type)) {
-                msg = "Ingen kontakt med anslutningsservern. Kontrollera nätverket och försök igen.";
+                this.failJoin('status.noServer');
             } else {
-                msg = "Kunde inte ansluta till rummet: " + err.type;
+                this.failJoin('status.connectFailedType', { type: err.type });
             }
-            this.failJoin(msg);
         });
     },
 
-    /* Gäst: avbryt ett anslutningsförsök så att man kan försöka igen. */
-    failJoin(message) {
+    /* Gäst: avbryt ett anslutningsförsök så att man kan försöka igen. key/params: texten i menyn. */
+    failJoin(key, params) {
         const S = SessionModel;
         S.pendingJoin = false;
         clearTimeout(this.joinTimeout);
@@ -435,7 +433,7 @@ const NetworkController = {
         if (conn) {
             try { conn.close(); } catch(e){}
         }
-        SetupView.setStatus(message);
+        SetupView.setStatus(key, params);
     },
 
     joinSucceeded() {
@@ -448,7 +446,7 @@ const NetworkController = {
     handleHostConnectionLost() {
         const S = SessionModel;
         if (S.pendingJoin) {
-            this.failJoin("Kunde inte ansluta till rummet.");
+            this.failJoin('status.connectFailed');
             return;
         }
         S.hostConnection = null;
@@ -463,9 +461,9 @@ const NetworkController = {
         }
 
         GameController.stopBlitzTimer();
-        SetupView.setStatus("Värden (host) har lämnat rummet.");
+        SetupView.setStatus('status.hostLeftRoom');
         if (!SetupView.isModalVisible()) {
-            GameView.showToast("Anslutningen till värden bröts.");
+            GameView.showToast(I18n.t('toast.hostConnLost'));
         }
         setTimeout(() => SetupController.returnToMainMenu(), 1500);
     },
@@ -479,7 +477,7 @@ const NetworkController = {
         S.awaitingHost = false;
         this.rejoinAttemptsLeft = this.REJOIN_ATTEMPTS;
         GameController.stopBlitzTimer();
-        GameView.setConnectionNotice("📡 Anslutningen till värden bröts. Försöker återansluta...");
+        GameView.setConnectionNotice(I18n.t('notice.reconnecting'));
         GameController.updateUI();
         this.attemptRejoin();
     },
@@ -491,7 +489,7 @@ const NetworkController = {
         if (!S.rejoining) return;
 
         if (this.rejoinAttemptsLeft <= 0) {
-            this.giveUpRejoin("Kunde inte återansluta till värden.");
+            this.giveUpRejoin('status.rejoinFailed');
             return;
         }
         const firstAttempt = this.rejoinAttemptsLeft === this.REJOIN_ATTEMPTS;
@@ -527,11 +525,11 @@ const NetworkController = {
         GameView.setConnectionNotice(null);
     },
 
-    giveUpRejoin(message) {
+    giveUpRejoin(key) {
         this.finishRejoin();
         SetupController.returnToMainMenu();
         SetupController.showOnlineSetup();
-        SetupView.setStatus(message);
+        SetupView.setStatus(key);
     },
 
     /* Sidan laddades om mitt i ett spel: anslut igen med den sparade nyckeln. */
@@ -539,7 +537,7 @@ const NetworkController = {
         const S = SessionModel;
         SetupController.showOnlineSetup();
         SetupView.setNickname(seat.name || '');
-        SetupView.setStatus(`Återansluter till rum ${seat.room}...`);
+        SetupView.setStatus('status.rejoining', { room: seat.room });
         S.currentRoomId = seat.room;
         S.rejoinToken = seat.token;
         this.startRejoin();
@@ -561,7 +559,7 @@ const NetworkController = {
             SetupView.renderGuestSettings(data.settings.mode, data.settings.blitzTime, data.settings.stockSize, data.settings.botLevel);
         }
         SetupView.showGuestLobby(S.currentRoomId);
-        SetupView.setStatus("");
+        SetupView.setStatus('');
         SetupView.hideModal();
         StatsView.hide();
         GameView.hideWinnerModal();
@@ -581,7 +579,7 @@ const NetworkController = {
             if (typeof data.blitzTimeRemaining === 'number') GameModel.blitzTimeRemaining = data.blitzTimeRemaining;
             GameController.updateUI();
         }
-        GameView.showToast("Återansluten! ✅");
+        GameView.showToast(I18n.t('toast.rejoined'));
     },
 
     saveMySeat() {
@@ -736,15 +734,15 @@ const NetworkController = {
         if (S.isHost) {
             let count = S.connectedPlayersList.length;
             let canStart = count >= 2 && allReady;
-            let text;
+            let key;
             if (count < 2) {
-                text = `Väntar på fler spelare (${count}/8)...`;
+                key = 'lobby.waitingPlayers';
             } else if (!allReady) {
-                text = `Väntar på att alla ska trycka REDO... ⏳`;
+                key = 'lobby.waitingReady';
             } else {
-                text = `Starta Spel (${count} spelare) 🚀`;
+                key = 'lobby.startCount';
             }
-            SetupView.setStartButton(!canStart, text);
+            SetupView.setStartButton(!canStart, key, { count });
             SetupView.setAddBotEnabled(count < Config.MAX_PLAYERS && !!S.nextFreeBotName());
         }
     },
@@ -803,11 +801,15 @@ const NetworkController = {
         this.sendToHost(data);
     },
 
-    broadcastSystemMessage(text) {
+    /*
+     * Systemmeddelanden skickas som nyckel + värden, så att varje spelare läser dem på sitt
+     * eget språk. text (värdens språk) skickas med för gäster med en äldre version av spelet.
+     */
+    broadcastSystemMessage(key, params = {}) {
         const time = ChatModel.getTimestamp();
-        ChatController.appendChatMessage("System", text, true, '#38bdf8', time);
+        ChatController.appendSystemMessage(key, params, time);
         SessionModel.connections.forEach(c => {
-            try { c.send({ type: 'SYSTEM_MESSAGE', text: text, time: time }); } catch(e){}
+            try { c.send({ type: 'SYSTEM_MESSAGE', key: key, params: params, text: I18n.t(key, params), time: time }); } catch(e){}
         });
     },
 
@@ -878,7 +880,7 @@ const NetworkController = {
         });
         this.broadcastStatsSync();
         GameController.updateUI();
-        GameView.showToast("Spelet startar!");
+        GameView.showToast(I18n.t('toast.gameStarting'));
     },
 
     /*
@@ -890,11 +892,11 @@ const NetworkController = {
         if (!S.isHost || S.gameType !== 'online') return;
         Object.keys(this.awayTimers).forEach(name => this.expireAwayPlayer(name));
         if (S.connectedPlayersList.length < 2) {
-            GameView.showToast('Det behövs minst 2 spelare för en ny match.');
+            GameView.showToast(I18n.t('toast.rematchNeedPlayers'));
             return;
         }
         GameView.hideWinnerModal();
-        this.broadcastSystemMessage('Värden startade en ny match med samma spelare.');
+        this.broadcastSystemMessage('sys.rematch');
         this.startOnlineGameHost();
     },
 
@@ -913,31 +915,31 @@ const NetworkController = {
         } else if (data.type === 'PONG') {
             // Bara ett livstecken.
         } else if (data.type === 'NAME_TAKEN') {
-            this.failJoin(`Namnet "${data.name}" är upptaget. Ändra namn och försök igen.`);
+            this.failJoin('status.nameTaken', { name: String(data.name || '') });
             SetupView.showOnlineStep1();
         } else if (data.type === 'JOIN_ACCEPTED') {
             this.joinSucceeded();
             S.rejoinToken = data.rejoinToken || null;
             this.startHeartbeat();
-            SetupView.setStatus("");
+            SetupView.setStatus('');
             SetupView.showGuestLobby(S.currentRoomId);
         } else if (data.type === 'REJOIN' && S.isHost) {
             this.handleRejoin(data, conn);
         } else if (data.type === 'REJOIN_ACCEPTED') {
             if (S.rejoining) this.handleRejoinAccepted(data);
         } else if (data.type === 'REJOIN_DENIED') {
-            if (S.rejoining) this.giveUpRejoin("Din plats i spelet finns inte längre. Gå med i rummet igen.");
+            if (S.rejoining) this.giveUpRejoin('status.seatGone');
         } else if (data.type === 'HOST_LEFT') {
             // Värden stänger rummet själv, så den kommande 'close'-händelsen ska inte hanteras igen.
             S.hostConnection = null;
             GameController.stopBlitzTimer();
-            SetupView.setStatus("Värden (host) har stängt rummet.");
+            SetupView.setStatus('status.hostClosedRoom');
             if (!SetupView.isModalVisible()) {
-                GameView.showToast("Värden har lämnat spelet.");
+                GameView.showToast(I18n.t('toast.hostLeft'));
             }
             setTimeout(() => SetupController.returnToMainMenu(), 1500);
         } else if (data.type === 'ROOM_FULL') {
-            this.failJoin("Rummet är fullt (max 8 spelare)!");
+            this.failJoin('status.roomFull');
             setTimeout(() => SetupController.returnToMainMenu(), 1500);
         } else if (data.type === 'JOIN_LOBBY' && S.isHost) {
             this.handleJoinLobby(data, conn);
@@ -968,7 +970,13 @@ const NetworkController = {
         } else if (data.type === 'SYNC_STATS') {
             StatsModel.setSynced(data.stats, data.chronological);
         } else if (data.type === 'SYSTEM_MESSAGE') {
-            ChatController.appendChatMessage("System", data.text, true, '#38bdf8', data.time || ChatModel.getTimestamp());
+            // Nyckeln översätts till det egna språket; okända nycklar (nyare värd) visar värdens text.
+            const time = data.time || ChatModel.getTimestamp();
+            if (I18n.has(data.key)) {
+                ChatController.appendSystemMessage(data.key, data.params || {}, time);
+            } else if (typeof data.text === 'string') {
+                ChatController.appendChatMessage('System', data.text, true, '#38bdf8', time);
+            }
         } else if (data.type === 'PLAYER_LEFT_GAME' && S.isHost) {
             // En gäst klickade "Lämna": ta bort den direkt i stället för att vänta på att anslutningen stängs.
             let leaver = S.findPlayerByConnection(conn);
@@ -1022,19 +1030,20 @@ const NetworkController = {
         const sender = S.findPlayerByConnection(conn);
         const seat = sender ? this.findSeat(sender.name) : -1;
         if (seat === -1 || seat !== data.playerId || GameModel.state.turnIndex !== seat) {
-            this.rejectAction(conn, "Det är inte din tur.");
+            this.rejectAction(conn, 'game.notYourTurn');
             return;
         }
         if (!execute()) {
-            this.rejectAction(conn, Config.INVALID_MOVE_TEXT);
+            this.rejectAction(conn, 'game.invalidMove');
             return;
         }
         this.broadcastState();
         GameController.updateUI();
     },
 
-    rejectAction(conn, reason) {
-        try { conn.send({ type: 'ACTION_REJECTED', reason: reason, gameState: GameModel.state }); } catch(e){}
+    /* reasonKey översätts hos gästen; reason (värdens språk) är för gäster med en äldre version. */
+    rejectAction(conn, reasonKey) {
+        try { conn.send({ type: 'ACTION_REJECTED', reasonKey: reasonKey, reason: I18n.t(reasonKey), gameState: GameModel.state }); } catch(e){}
     },
 
     /* Gäst: värden avvisade draget. Visa orsaken och använd värdens spelläge. */
@@ -1043,8 +1052,9 @@ const NetworkController = {
         AnimationView.skipOwnFlight = false;
         if (data.gameState) GameModel.setState(data.gameState);
         GameController.updateUI();
-        GameController.rejectMove(data.reason || Config.INVALID_MOVE_TEXT);
-        GameView.showToast(data.reason || Config.INVALID_MOVE_TEXT);
+        const reason = I18n.has(data.reasonKey) ? I18n.t(data.reasonKey) : (data.reason || I18n.t('game.invalidMove'));
+        GameController.rejectMove(reason);
+        GameView.showToast(reason);
     },
 
     handleJoinLobby(data, conn) {
@@ -1102,7 +1112,7 @@ const NetworkController = {
 
         this.broadcastLobby();
         this.broadcastStatsSync();
-        this.broadcastSystemMessage(`${data.name} har gått med i lobbyn.`);
+        this.broadcastSystemMessage('sys.joined', { name: data.name });
     },
 
     handleGameStart(data) {
@@ -1127,6 +1137,6 @@ const NetworkController = {
 
         GameController.startBlitzTimerIfNeeded();
         GameController.updateUI();
-        GameView.showToast("Spelet har startat!");
+        GameView.showToast(I18n.t('toast.gameStarted'));
     }
 };

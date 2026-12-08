@@ -101,6 +101,7 @@ const GameModel = {
         s.startedAt = Date.now();
         s.endedAt = null;
         delete s.customWinMsg;
+        delete s.winReason;
     },
 
     /* Räknare per spelare för sammanfattningen efter matchen. */
@@ -109,7 +110,7 @@ const GameModel = {
     },
 
     createSinglePlayers(botNames) {
-        this.state.players = [{ name: "Du", isBot: false, stock: [], hand: [], discards: [[], [], [], []], stats: this.emptyMatchStats() }];
+        this.state.players = [{ name: Config.SINGLE_PLAYER_NAME, isBot: false, stock: [], hand: [], discards: [[], [], [], []], stats: this.emptyMatchStats() }];
         for (let i = 0; i < botNames.length; i++) {
             this.state.players.push({ name: botNames[i], isBot: true, stock: [], hand: [], discards: [[], [], [], []], stats: this.emptyMatchStats() });
         }
@@ -147,7 +148,7 @@ const GameModel = {
                     });
                     this.state.deck = this.shuffleDeck([...this.state.recycleDeck]);
                     this.state.recycleDeck = [];
-                    this.emit('message', "Draghögen var tom! De kasserade korten blandades om.");
+                    this.emit('message', 'game.deckReshuffled');
                 } else break;
             }
             p.hand.push(this.state.deck.pop());
@@ -524,11 +525,13 @@ const GameModel = {
 
     /* ---------- Spelslut / spelare som lämnar ---------- */
 
-    setWinner(winnerName, customMessage = null) {
+    /* reason: valfri orsak till vinsten, t.ex. 'lastStanding' (alla andra lämnade). Skickas som
+       data, inte text, så att varje spelare får vinnartexten på sitt eget språk. */
+    setWinner(winnerName, reason = null) {
         this.state.gameOver = true;
         this.state.winnerName = winnerName;
         this.state.endedAt = Date.now();
-        if (customMessage) this.state.customWinMsg = customMessage;
+        if (reason) this.state.winReason = reason;
     },
 
     /* Spelaren har tappat anslutningen men platsen hålls (online). */

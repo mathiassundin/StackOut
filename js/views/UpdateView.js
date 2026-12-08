@@ -12,14 +12,14 @@ const UpdateView = {
     },
 
     setVersionLabel(version) {
-        this.el('app-version').textContent = version ? `Version ${version}` : '';
+        const label = this.el('app-version');
+        if (version) I18n.setText(label, 'update.version', { v: version });
+        else I18n.setRawText(label, '');
     },
 
     /* inGame: mitt i en match uppdaterar man helst efteråt, så texten säger det. */
     showBanner(version, inGame) {
-        this.el('update-banner-text').textContent = inGame
-            ? `Version ${version} av StackOut finns. Uppdatera när matchen är slut.`
-            : `En ny version av StackOut finns (${version}).`;
+        I18n.setText(this.el('update-banner-text'), inGame ? 'update.inGame' : 'update.available', { v: version });
         this.el('update-banner').style.display = 'flex';
     },
 
@@ -28,8 +28,6 @@ const UpdateView = {
     },
 
     confirmUpdateDuringGame(isHost) {
-        return confirm(isHost
-            ? 'Du är värd för rummet. Om du uppdaterar nu stängs rummet för alla. Uppdatera ändå?'
-            : 'Sidan laddas om. Pågår en match försöker spelet ta tillbaka din plats, men det är säkrast att uppdatera efter matchen. Uppdatera ändå?');
+        return confirm(I18n.t(isHost ? 'update.confirmHost' : 'update.confirmGuest'));
     }
 };

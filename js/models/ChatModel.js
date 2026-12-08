@@ -4,13 +4,14 @@
 const ChatModel = {
     // De enda emojis som får skickas i chatten. Tecknet är det som skickas; vyn ritar
     // spelets egna emojis i stället för systemets (ChatView.EMOJI_ART).
-    // shortcuts: text som byts mot emojin när meddelandet skickas (den första visas som tips).
+    // labelKey: namnet i språkfilen. shortcuts: text som byts mot emojin när meddelandet
+    // skickas (den första visas som tips).
     EMOJIS: [
-        { char: '😊', label: 'Glad', shortcuts: [':)', ':-)'] },
-        { char: '😢', label: 'Ledsen', shortcuts: [':(', ':-('] },
-        { char: '❤️', label: 'Hjärta', shortcuts: ['<3'] },
-        { char: '👍', label: 'Tummen upp', shortcuts: ['(y)', '(Y)'] },
-        { char: '😂', label: 'Hahaha', shortcuts: [':D', ':-D', 'xD', 'XD'] }
+        { char: '😊', labelKey: 'emoji.happy', shortcuts: [':)', ':-)'] },
+        { char: '😢', labelKey: 'emoji.sad', shortcuts: [':(', ':-('] },
+        { char: '❤️', labelKey: 'emoji.heart', shortcuts: ['<3'] },
+        { char: '👍', labelKey: 'emoji.thumbsUp', shortcuts: ['(y)', '(Y)'] },
+        { char: '😂', labelKey: 'emoji.laugh', shortcuts: [':D', ':-D', 'xD', 'XD'] }
     ],
     // Samma emojis som mönster. Hjärtat godtas både med och utan variantväljaren (U+FE0F).
     ALLOWED_EMOJI_REGEX: /😊|😢|❤️?|👍|😂/gu,

@@ -14,13 +14,13 @@ const CardRenderer = {
     renderCardHTML(card, labelText = '') {
         // Utan etikett (t.ex. handkort, där rubriken ovanför räcker) visas bara värdet.
         const label = labelText ? `<span class="card-label">${labelText}</span>` : '';
-        if (!card) return `${label}<span style="font-size:0.7rem;">Tom</span>`;
+        if (!card) return `${label}<span style="font-size:0.7rem;">${I18n.t('card.empty')}</span>`;
         if (card.type === 'joker') {
             let repValue = card.använtVarde ? ` (${card.använtVarde})` : '';
             return `
                 ${label}
                 <span class="card-value">J${repValue}</span>
-                <span class="joker-badge">JOKER</span>
+                <span class="joker-badge">${I18n.t('card.joker')}</span>
             `;
         }
         return `${label}<span class="card-value">${card.value}</span>`;
@@ -38,8 +38,8 @@ const CardRenderer = {
 
     /* Kortet som text för skärmläsare, t.ex. "7", "joker som 5" eller "tom". */
     speakCard(card) {
-        if (!card) return 'tom';
-        if (card.type === 'joker') return card.använtVarde ? `joker som ${card.använtVarde}` : 'joker';
+        if (!card) return I18n.t('speak.empty');
+        if (card.type === 'joker') return card.använtVarde ? I18n.t('speak.jokerAs', { n: card.använtVarde }) : I18n.t('speak.joker');
         return String(card.value);
     },
 

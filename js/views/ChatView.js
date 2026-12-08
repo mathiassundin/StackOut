@@ -50,7 +50,13 @@ const ChatView = {
     },
 
     emojiPattern: null,
-    emojiLabels: {},
+    // Emojins första kodpunkt -> nyckeln för dess namn i språkfilen.
+    emojiLabelKeys: {},
+    emojis: [],
+    onSendEmoji: null,
+    // Alla meddelanden som visas, så att chatten kan ritas om när språket byts.
+    history: [],
+    MAX_HISTORY: 200,
 
     el(id) {
         return document.getElementById(id);
@@ -66,11 +72,22 @@ const ChatView = {
             btn.onclick = () => handlers.onSend();
         });
 
-        const emojis = handlers.emojis || [];
-        emojis.forEach(e => { this.emojiLabels[e.char.codePointAt(0)] = e.label; });
+        this.emojis = handlers.emojis || [];
+        this.onSendEmoji = handlers.onSendEmoji;
+        this.emojis.forEach(e => { this.emojiLabelKeys[e.char.codePointAt(0)] = e.labelKey; });
         // Samma mönster som valideringen, med en grupp så att split() behåller emojierna.
         if (handlers.emojiPattern) this.emojiPattern = new RegExp(`(${handlers.emojiPattern.source})`, 'u');
-        document.querySelectorAll('.emoji-bar').forEach(bar => this.renderEmojiBar(bar, emojis, handlers.onSendEmoji));
+        this.renderEmojiBars();
+    },
+
+    renderEmojiBars() {
+        document.querySelectorAll('.emoji-bar').forEach(bar => this.renderEmojiBar(bar, this.emojis, this.onSendEmoji));
+    },
+
+    /* Språket byttes: emojiknappar och alla meddelanden ritas om (systemmeddelanden på nya språket). */
+    refreshLanguage() {
+        this.renderEmojiBars();
+        this.renderAll();
     },
 
     /* En spelets-egen emoji som element. */
@@ -79,7 +96,8 @@ const ChatView = {
         const span = document.createElement('span');
         span.className = className;
         span.setAttribute('role', 'img');
-        span.setAttribute('aria-label', this.emojiLabels[code] || char);
+        const labelKey = this.emojiLabelKeys[code];
+        span.setAttribute('aria-label', labelKey ? I18n.t(labelKey) : char);
         // Bilderna är fasta strängar i koden, aldrig text från andra spelare.
         span.innerHTML = this.EMOJI_ART[code] || '';
         if (!span.innerHTML) span.textContent = char;
@@ -93,9 +111,10 @@ const ChatView = {
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'emoji-btn';
-            const tip = emoji.shortcuts && emoji.shortcuts.length ? ` (eller skriv ${emoji.shortcuts[0]})` : '';
-            btn.title = `Skicka: ${emoji.label}${tip}`;
-            btn.setAttribute('aria-label', `Skicka ${emoji.label}`);
+            const label = I18n.t(emoji.labelKey);
+            const tip = emoji.shortcuts && emoji.shortcuts.length ? I18n.t('chat.emojiTip', { shortcut: emoji.shortcuts[0] }) : '';
+            btn.title = I18n.t('chat.emojiTitle', { label, tip });
+            btn.setAttribute('aria-label', I18n.t('chat.emojiAria', { label }));
             const art = this.emojiEl(emoji.char, 'emoji-art');
             art.removeAttribute('role');
             art.setAttribute('aria-hidden', 'true');
@@ -134,8 +153,27 @@ const ChatView = {
         return isGameChatVisible ? this.el('game-chat-input') : this.el('chat-input');
     },
 
+    /*
+     * msg = { sender, text, isSystem, color, time } eller, för systemmeddelanden som ska
+     * översättas, { key, params, isSystem: true, time }.
+     */
+    addMessage(msg) {
+        this.history.push(msg);
+        if (this.history.length > this.MAX_HISTORY) this.history.shift();
+        this.appendMessage(msg);
+    },
+
+    renderAll() {
+        [this.el('chat-messages'), this.el('game-chat-messages')].forEach(chatBox => {
+            if (chatBox) chatBox.innerHTML = '';
+        });
+        this.history.forEach(msg => this.appendMessage(msg));
+    },
+
     /* Namn och meddelanden sätts som ren text så att de aldrig tolkas som HTML. */
-    appendMessage(sender, text, isSystem, color, time) {
+    appendMessage(msg) {
+        const { sender, isSystem, color, time } = msg;
+        const text = msg.key ? I18n.t(msg.key, msg.params) : msg.text;
         let chatBoxes = [this.el('chat-messages'), this.el('game-chat-messages')];
         chatBoxes.forEach(chatBox => {
             if (!chatBox) return;
@@ -172,6 +210,7 @@ const ChatView = {
     },
 
     clear() {
+        this.history = [];
         [this.el('chat-messages'), this.el('game-chat-messages')].forEach(chatBox => {
             if (chatBox) chatBox.innerHTML = '';
         });
