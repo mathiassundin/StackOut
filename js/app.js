@@ -14,6 +14,7 @@
         onOnlineAction: (action) => SetupController.handleOnlineAction(action),
         onBackToOnlineStep1: () => SetupController.backToOnlineStep1(),
         onConnectToRoom: () => NetworkController.connectToRoom(),
+        onCreateOwnRoom: () => SetupController.createOwnRoom(),
         onCopyRoomCode: () => NetworkController.copyRoomCode(),
         onCopyRoomLink: () => NetworkController.copyRoomLink(),
         onChangeOnlineLobby: () => NetworkController.onChangeOnlineLobby(),

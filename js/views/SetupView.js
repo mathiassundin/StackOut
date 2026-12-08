@@ -31,6 +31,7 @@ const SetupView = {
         this.el('btn-join-room').onclick = () => handlers.onOnlineAction('join');
         action('back-to-online-step1').onclick = () => handlers.onBackToOnlineStep1();
         this.el('btn-submit-join').onclick = () => handlers.onConnectToRoom();
+        action('create-own-room').onclick = () => handlers.onCreateOwnRoom();
 
         action('copy-room-code').onclick = () => handlers.onCopyRoomCode();
         action('copy-room-link').onclick = () => handlers.onCopyRoomLink();
@@ -95,12 +96,21 @@ const SetupView = {
         this.el('online-room-id').value = value;
     },
 
-    /* Statusraden i menyn. key: nyckel i språkfilen ('' tömmer raden). Följer med vid språkbyte. */
+    /*
+     * Statusraden i menyn. key: nyckel i språkfilen ('' tömmer raden). Följer med vid språkbyte.
+     * En ny status döljer knapparna efter ett misslyckat anslutningsförsök.
+     */
     setStatus(key, params) {
         let status = this.el('online-status');
         if (!status) return;
         if (key) I18n.setText(status, key, params);
         else I18n.setRawText(status, '');
+        this.setJoinFailedActionsVisible(false);
+    },
+
+    /* Knappen "Skapa ett eget rum" under statusraden. */
+    setJoinFailedActionsVisible(visible) {
+        this.el('join-failed-actions').style.display = visible ? 'flex' : 'none';
     },
 
     getSingleMode() {
@@ -149,6 +159,7 @@ const SetupView = {
         this.hide('direct-invite-notice');
         this.setStatus('');
         this.setCreateRoomVisible(true);
+        this.setMatchInProgressVisible(false);
     },
 
     showSingleView() {
@@ -226,6 +237,11 @@ const SetupView = {
     },
 
     /* ---------- Lobby ---------- */
+
+    /* Gäst som anslöt mitt i en match: "Du är med från nästa match". */
+    setMatchInProgressVisible(visible) {
+        this.el('match-in-progress-notice').style.display = visible ? 'block' : 'none';
+    },
 
     resetReadyButton() {
         let toggleBtn = this.el('toggle-ready-btn');

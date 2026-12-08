@@ -27,6 +27,10 @@ const NetworkController = {
 
     // PeerJS-fel som betyder att kontakten med signalservern (PeerJS-servern) har tappats.
     SERVER_ERROR_TYPES: ['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected'],
+    // Anslutningsfel som betyder att rummet inte svarar (fel kod eller stängt rum).
+    ROOM_UNAVAILABLE_KEYS: ['status.roomNotFound', 'status.noAnswer'],
+    // Värd: om en match pågick när lobbyn senast fick veta det.
+    matchRunning: false,
 
     joinTimeout: null,
     reconnectTimer: null,
@@ -412,7 +416,7 @@ const NetworkController = {
         peer.on('error', (err) => {
             if (SessionModel.peer !== peer || !SessionModel.pendingJoin) return;
             if (err.type === 'peer-unavailable') {
-                this.failJoin('status.roomNotFound');
+                this.failJoin('status.roomNotFound', { room: SessionModel.currentRoomId });
             } else if (this.SERVER_ERROR_TYPES.includes(err.type)) {
                 this.failJoin('status.noServer');
             } else {
@@ -421,7 +425,10 @@ const NetworkController = {
         });
     },
 
-    /* Gäst: avbryt ett anslutningsförsök så att man kan försöka igen. key/params: texten i menyn. */
+    /*
+     * Gäst: avbryt ett anslutningsförsök så att man kan försöka igen. key/params: texten i menyn.
+     * Svarar rummet inte (fel kod eller stängt rum) visas också knappen "Skapa ett eget rum".
+     */
     failJoin(key, params) {
         const S = SessionModel;
         S.pendingJoin = false;
@@ -434,6 +441,7 @@ const NetworkController = {
             try { conn.close(); } catch(e){}
         }
         SetupView.setStatus(key, params);
+        SetupView.setJoinFailedActionsVisible(this.ROOM_UNAVAILABLE_KEYS.includes(key));
     },
 
     joinSucceeded() {
@@ -674,6 +682,8 @@ const NetworkController = {
         S.awaitingHost = false;
         S.guestTokens = {};
         S.clearSavedSeat();
+        this.matchRunning = false;
+        SetupView.setMatchInProgressVisible(false);
     },
 
     /* ---------- Lobby ---------- */
@@ -813,17 +823,54 @@ const NetworkController = {
         });
     },
 
+    /*
+     * matchInProgress: en match pågår. En gäst som anslöt under matchen väntar i lobbyn
+     * och får veta att den är med från nästa match.
+     */
     broadcastLobby() {
+        const matchInProgress = this.isMatchRunning();
         SessionModel.connections.forEach(c => {
-            try { c.send({ type: 'LOBBY_UPDATE', players: SessionModel.connectedPlayersList }); } catch(e){}
+            try { c.send({ type: 'LOBBY_UPDATE', players: SessionModel.connectedPlayersList, matchInProgress }); } catch(e){}
         });
         this.updateLobbyUI();
     },
 
+    /*
+     * Spelläget skickas bara till dem som är med i matchen. En gäst som anslöt mitt i en
+     * match väntar i lobbyn och ska inte få en match den inte är med i.
+     */
     broadcastState() {
         SessionModel.connections.forEach(c => {
+            if (!this.isConnectionInMatch(c)) return;
             try { c.send({ type: 'GAME_STATE_UPDATE', gameState: GameModel.state }); } catch(e){}
         });
+        this.syncMatchStatus();
+    },
+
+    /* Värd: en match pågår (startad och inte avgjord). */
+    isMatchRunning() {
+        return SessionModel.isHost && GameController.isGameActive();
+    },
+
+    /* Värd: anslutningens spelare har en plats i den aktuella matchen. */
+    isConnectionInMatch(conn) {
+        const player = SessionModel.findPlayerByConnection(conn);
+        return !!player && this.findSeat(player.name) !== -1;
+    },
+
+    /* Värd: säg till lobbyn när en match börjar eller tar slut, så att väntande gäster får veta. */
+    syncMatchStatus() {
+        const running = this.isMatchRunning();
+        if (running === this.matchRunning) return;
+        this.matchRunning = running;
+        this.broadcastLobby();
+    },
+
+    /* Gäst: jag har en plats i spelläget (spelare matchas på namn, som vid GAME_START). */
+    isMeInState(state) {
+        const nick = SetupView.getNickname().toLowerCase();
+        return !!state && Array.isArray(state.players) &&
+            state.players.some(pl => pl && String(pl.name).toLowerCase() === nick);
     },
 
     broadcastStatsSync() {
@@ -867,6 +914,8 @@ const NetworkController = {
         GameView.setLeaveButtonVisible(true);
 
         GameController.startBlitzTimerIfNeeded();
+        // Alla i lobbyn är med i matchen, så ingen behöver få veta att den har börjat.
+        this.matchRunning = true;
 
         S.connections.forEach(c => {
             try {
@@ -966,6 +1015,7 @@ const NetworkController = {
                     S.myPlayerId = myObj.id;
                 }
             }
+            SetupView.setMatchInProgressVisible(!!data.matchInProgress && !this.isMeInState(GameModel.state));
             this.updateLobbyUI();
         } else if (data.type === 'SYNC_STATS') {
             StatsModel.setSynced(data.stats, data.chronological);
@@ -986,6 +1036,8 @@ const NetworkController = {
         } else if (data.type === 'GAME_START') {
             this.handleGameStart(data);
         } else if (data.type === 'GAME_STATE_UPDATE') {
+            // En värd med en äldre version skickar spelläget till alla, även till den som väntar i lobbyn.
+            if (!this.isMeInState(data.gameState)) return;
             const prev = GameModel.state;
             const turnChanged = prev.turnIndex !== data.gameState.turnIndex || prev.currentRound !== data.gameState.currentRound;
             S.awaitingHost = false;
@@ -1112,13 +1164,14 @@ const NetworkController = {
 
         this.broadcastLobby();
         this.broadcastStatsSync();
-        this.broadcastSystemMessage('sys.joined', { name: data.name });
+        this.broadcastSystemMessage(this.isMatchRunning() ? 'sys.joinedWaiting' : 'sys.joined', { name: data.name });
     },
 
     handleGameStart(data) {
         const S = SessionModel;
         S.hasLeftGame = false;
         S.awaitingHost = false;
+        SetupView.setMatchInProgressVisible(false);
         SetupView.hideModal();
         GameView.hideWinnerModal();
         StatsView.hide();

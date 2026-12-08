@@ -107,6 +107,21 @@ const SetupController = {
         }
     },
 
+    /*
+     * Rummet gick inte att ansluta till: skapa ett eget rum med samma namn.
+     * Kom man via en inbjudningslänk tas länkens rumskod bort ur adressen.
+     */
+    createOwnRoom() {
+        if (window.history.replaceState) {
+            window.history.replaceState(null, null, window.location.pathname);
+        }
+        SetupView.setInviteNoticeVisible(false);
+        SetupView.setCreateRoomVisible(true);
+        SetupView.setJoinButton('online.joinRoom', () => this.handleOnlineAction('join'));
+        SetupView.showOnlineStep1();
+        this.handleOnlineAction('create');
+    },
+
     backToOnlineStep1() {
         SetupView.showOnlineStep1();
         SetupView.setStatus('');

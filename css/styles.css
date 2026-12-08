@@ -643,6 +643,18 @@ input[type="text"], select {
     text-align: left;
     font-size: 0.85rem;
 }
+/* Gäst som anslöt mitt i en match: väntar på nästa match. */
+.lobby-match-notice {
+    background: rgba(245, 158, 11, 0.12);
+    border: 1px solid #f59e0b;
+    color: #fbbf24;
+    border-radius: 8px;
+    padding: 0.5rem 0.75rem;
+    margin-bottom: 0.75rem;
+    font-size: 0.85rem;
+    font-weight: bold;
+    text-align: left;
+}
 .guest-settings-box div {
     margin-bottom: 0.25rem;
 }
