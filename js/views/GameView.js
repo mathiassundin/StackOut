@@ -314,7 +314,7 @@ const GameView = {
                 </div>
                 <div style="display:flex; gap:0.5rem; justify-content:space-between; align-items:flex-start; margin-bottom:0.4rem;">
                     <div style="display:flex; flex-direction:column; align-items:center;">
-                        <div class="opp-heading">Starthög</div>
+                        <div class="opp-heading">Spelhög</div>
                         <div class="card mini-card ${CardRenderer.getCardClass(topStock)}" data-slot="p${i}-stock">
                             ${CardRenderer.renderCardHTML(topStock)}
                         </div>

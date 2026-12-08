@@ -501,6 +501,53 @@ input[type="text"], select {
     color: #64748b;
     margin-right: 4px;
 }
+.emoji-bar {
+    display: flex;
+    gap: 0.25rem;
+    flex-wrap: wrap;
+}
+.emoji-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 0.25rem 0.4rem;
+    min-width: 38px;
+    min-height: 34px;
+    cursor: pointer;
+    transition: transform 0.1s, background 0.15s;
+}
+.emoji-btn:hover {
+    background: #334155;
+    transform: translateY(-1px);
+}
+.emoji-btn:active {
+    transform: scale(0.92);
+}
+.emoji-art,
+.chat-emoji {
+    display: inline-flex;
+}
+.emoji-art svg {
+    width: 22px;
+    height: 22px;
+}
+/* Emojis inne i ett meddelande följer textens storlek. */
+.chat-emoji svg {
+    width: 1.3em;
+    height: 1.3em;
+    vertical-align: -0.3em;
+}
+.chat-emoji {
+    vertical-align: middle;
+}
+/* Ett meddelande med bara emojis (snabbreaktion) visas större. */
+.chat-reaction .chat-emoji svg {
+    width: 1.9em;
+    height: 1.9em;
+}
 .chat-input-row {
     display: flex;
     gap: 0.4rem;

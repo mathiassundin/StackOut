@@ -45,7 +45,10 @@
     });
 
     ChatView.bind({
-        onSend: () => ChatController.sendChatMessage()
+        onSend: () => ChatController.sendChatMessage(),
+        onSendEmoji: (char) => ChatController.sendReaction(char),
+        emojis: ChatModel.EMOJIS,
+        emojiPattern: ChatModel.ALLOWED_EMOJI_REGEX
     });
 
     GameModel.on('message', (text) => GameController.setMessage(text));

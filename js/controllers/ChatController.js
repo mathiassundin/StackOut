@@ -2,6 +2,10 @@
  * CONTROLLER – Chatt: skicka och visa meddelanden.
  */
 const ChatController = {
+    // Minsta tid mellan två snabbreaktioner, så att chatten inte kan fyllas med emojis.
+    REACTION_COOLDOWN_MS: 600,
+    lastReactionAt: 0,
+
     sendChatMessage() {
         if (SessionModel.hasLeftGame) return;
 
@@ -11,10 +15,24 @@ const ChatController = {
         let rawText = input.value.trim();
         if (!rawText) return;
 
+        if (this.sendText(ChatModel.replaceShortcuts(rawText))) input.value = '';
+    },
+
+    /* Snabbreaktion: en emojiknapp skickar emojin direkt som ett eget meddelande. */
+    sendReaction(char) {
+        if (SessionModel.hasLeftGame) return;
+        const now = Date.now();
+        if (now - this.lastReactionAt < this.REACTION_COOLDOWN_MS) return;
+        this.lastReactionAt = now;
+        this.sendText(char);
+    },
+
+    /* Visar och skickar ett meddelande. Returnerar false om texten inte är tillåten. */
+    sendText(rawText) {
         let safeText = ChatModel.validateAndCleanText(rawText);
         if (safeText === null) {
-            SetupView.setStatus("Ogiltigt meddelande! Endast ren text är tillåten.");
-            return;
+            SetupView.setStatus("Ogiltigt meddelande! Endast ren text och chattens egna emojis är tillåtna.");
+            return false;
         }
 
         let senderName = 'Spelare';
@@ -47,8 +65,7 @@ const ChatController = {
                 NetworkController.sendToHost(msgPayload);
             }
         }
-
-        input.value = '';
+        return true;
     },
 
     appendChatMessage(sender, text, isSystem = false, color = '#38bdf8', time = ChatModel.getTimestamp()) {
