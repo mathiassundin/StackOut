@@ -34,6 +34,9 @@ const NetworkController = {
     ROOM_UNAVAILABLE_KEYS: ['status.roomNotFound', 'status.noAnswer'],
     // Värd: om en match pågick när lobbyn senast fick veta det.
     matchRunning: false,
+    // Gäst: så länge väntar vi på att värden ska börja visa matchen.
+    SPECTATE_TIMEOUT_MS: 5000,
+    spectateTimer: null,
 
     joinTimeout: null,
     reconnectTimer: null,
@@ -488,7 +491,8 @@ const NetworkController = {
         if (S.hasLeftGame) return;
 
         // Mitt i ett spel: försök ta tillbaka platsen i stället för att lämna.
-        if (S.rejoinToken && !SetupView.isModalVisible()) {
+        // En åskådare har ingen plats att ta tillbaka.
+        if (S.rejoinToken && !SetupView.isModalVisible() && !S.spectating) {
             this.startRejoin();
             return;
         }
@@ -708,6 +712,9 @@ const NetworkController = {
         S.guestTokens = {};
         S.clearSavedSeat();
         this.matchRunning = false;
+        S.spectating = false;
+        clearTimeout(this.spectateTimer);
+        this.spectateTimer = null;
         SetupView.setMatchInProgressVisible(false);
     },
 
@@ -782,19 +789,28 @@ const NetworkController = {
         }
     },
 
-    returnToLobbyLocal() {
+    /* keepReady: gästens "redo" behålls (åskådaren som slutar titta; värden har inte nollställt något). */
+    returnToLobbyLocal(keepReady = false) {
+        const S = SessionModel;
         GameController.stopBlitzTimer();
         GameController.cancelPendingBotTurn();
         AnimationView.cancelAll();
-        SessionModel.hasLeftGame = false;
-        SessionModel.awaitingHost = false;
+        S.hasLeftGame = false;
+        S.awaitingHost = false;
         StatsView.hide();
 
-        if (!SessionModel.isHost) {
-            SessionModel.isMyReadyStatus = false;
-            SetupView.resetReadyButton();
+        if (!S.isHost) {
+            if (S.spectating) {
+                S.spectating = false;
+                const me = S.findMe();
+                if (me) S.myPlayerId = me.id;
+            }
+            if (!keepReady) {
+                S.isMyReadyStatus = false;
+                SetupView.resetReadyButton();
+            }
             // Platsen i spelet finns inte längre, så en omladdning ska inte försöka återansluta.
-            SessionModel.clearSavedSeat();
+            S.clearSavedSeat();
         }
 
         GameView.hideWinnerModal();
@@ -812,6 +828,7 @@ const NetworkController = {
             // Spelare som fortfarande är frånkopplade tas bort, annars kan ingen ny match startas.
             Object.keys(this.awayTimers).forEach(name => this.expireAwayPlayer(name));
             SessionModel.resetGuestsReady();
+            this.clearSpectators();
             this.broadcastLobby();
             SessionModel.connections.forEach(c => {
                 try { c.send({ type: 'RETURN_TO_LOBBY' }); } catch(e){}
@@ -877,10 +894,96 @@ const NetworkController = {
         return SessionModel.isHost && GameController.isGameActive();
     },
 
-    /* Värd: anslutningens spelare har en plats i den aktuella matchen. */
+    /* Värd: anslutningens spelare har en plats i den aktuella matchen eller tittar på den. */
     isConnectionInMatch(conn) {
         const player = SessionModel.findPlayerByConnection(conn);
-        return !!player && this.findSeat(player.name) !== -1;
+        return !!player && (!!player.spectating || this.findSeat(player.name) !== -1);
+    },
+
+    /* ---------- Åskådare ---------- */
+
+    /* Värd: ingen tittar längre (en ny match börjar eller alla går tillbaka till lobbyn). */
+    clearSpectators() {
+        SessionModel.connectedPlayersList.forEach(p => { delete p.spectating; });
+    },
+
+    /*
+     * Värd: en gäst i lobbyn vill börja (on: true) eller sluta (on: false) titta på matchen.
+     * Åskådaren får hela spelläget och sedan samma uppdateringar som spelarna, men kan
+     * inte göra några drag: värden godtar bara drag från spelarnas egna platser.
+     */
+    handleSpectate(data, conn) {
+        const entry = SessionModel.findPlayerByConnection(conn);
+        if (!entry) return;
+        if (!data.on) {
+            if (!entry.spectating) return;
+            delete entry.spectating;
+            this.broadcastLobby();
+            return;
+        }
+        if (!this.isMatchRunning() || this.findSeat(entry.name) !== -1) {
+            try { conn.send({ type: 'SPECTATE_DENIED' }); } catch(e){}
+            return;
+        }
+        entry.spectating = true;
+        try {
+            conn.send({
+                type: 'SPECTATE_STATE',
+                gameState: GameModel.state,
+                gameMode: GameModel.gameMode,
+                blitzTimeLimit: GameModel.blitzTimeLimit,
+                blitzTimeRemaining: GameModel.blitzTimeRemaining
+            });
+        } catch(e){}
+        this.broadcastLobby();
+        this.broadcastSystemMessage('sys.spectating', { name: entry.name });
+    },
+
+    /* Gäst: be värden att få titta på matchen som pågår. */
+    startSpectating() {
+        const S = SessionModel;
+        if (S.isHost || S.spectating || this.spectateTimer || !S.hostConnection) return;
+        this.sendToHost({ type: 'SPECTATE', on: true });
+        // En värd med en äldre version svarar inte.
+        this.spectateTimer = setTimeout(() => {
+            this.spectateTimer = null;
+            SetupView.setStatus('status.spectateUnavailable');
+        }, this.SPECTATE_TIMEOUT_MS);
+    },
+
+    /* Gäst: värden svarade. Visa matchen utan egen spelplan. */
+    handleSpectateState(data) {
+        const S = SessionModel;
+        clearTimeout(this.spectateTimer);
+        this.spectateTimer = null;
+        if (S.isHost || !SetupView.isLobbyVisible() || this.isMeInState(data.gameState)) return;
+
+        S.spectating = true;
+        S.myPlayerId = -1;
+        S.hasLeftGame = false;
+        S.awaitingHost = false;
+        SetupView.setStatus('');
+        SetupView.hideModal();
+        StatsView.hide();
+        GameView.hideWinnerModal();
+        GameView.showGameChat();
+
+        GameModel.gameMode = data.gameMode;
+        GameModel.blitzTimeLimit = data.blitzTimeLimit;
+        GameModel.setState(data.gameState);
+        // Dragen som redan har gjorts ska inte spelas upp som animationer.
+        GameView.resetMoveTracking(GameModel.state);
+        GameController.startBlitzTimerIfNeeded();
+        if (typeof data.blitzTimeRemaining === 'number') GameModel.blitzTimeRemaining = data.blitzTimeRemaining;
+        GameController.updateUI();
+        GameView.showToast(I18n.t('lobby.matchInProgress'));
+    },
+
+    /* Gäst: sluta titta och gå tillbaka till lobbyn. */
+    stopSpectating() {
+        if (!SessionModel.spectating) return;
+        this.sendToHost({ type: 'SPECTATE', on: false });
+        this.returnToLobbyLocal(true);
     },
 
     /* Värd: säg till lobbyn när en match börjar eller tar slut, så att väntande gäster får veta. */
@@ -941,6 +1044,7 @@ const NetworkController = {
         GameController.startBlitzTimerIfNeeded();
         // Alla i lobbyn är med i matchen, så ingen behöver få veta att den har börjat.
         this.matchRunning = true;
+        this.clearSpectators();
 
         S.connections.forEach(c => {
             try {
@@ -1034,7 +1138,7 @@ const NetworkController = {
 
             // Under ett pågående spel är myPlayerId spelplatsen (satt vid GAME_START) och får inte
             // skrivas över av lobby-id, annars styr man plötsligt en annan spelare.
-            if (!GameController.isGameActive()) {
+            if (!GameController.isGameActive() && !S.spectating) {
                 let myObj = S.findMe();
                 if (myObj) {
                     S.myPlayerId = myObj.id;
@@ -1056,13 +1160,20 @@ const NetworkController = {
             // En gäst klickade "Lämna": ta bort den direkt i stället för att vänta på att anslutningen stängs.
             let leaver = S.findPlayerByConnection(conn);
             if (leaver) this.removePlayerFromGame(leaver.name);
+        } else if (data.type === 'SPECTATE' && S.isHost) {
+            this.handleSpectate(data, conn);
+        } else if (data.type === 'SPECTATE_STATE') {
+            this.handleSpectateState(data);
+        } else if (data.type === 'SPECTATE_DENIED') {
+            clearTimeout(this.spectateTimer);
+            this.spectateTimer = null;
         } else if (data.type === 'RETURN_TO_LOBBY') {
             this.returnToLobbyLocal();
         } else if (data.type === 'GAME_START') {
             this.handleGameStart(data);
         } else if (data.type === 'GAME_STATE_UPDATE') {
             // En värd med en äldre version skickar spelläget till alla, även till den som väntar i lobbyn.
-            if (!this.isMeInState(data.gameState)) return;
+            if (!S.spectating && !this.isMeInState(data.gameState)) return;
             const prev = GameModel.state;
             const turnChanged = prev.turnIndex !== data.gameState.turnIndex || prev.currentRound !== data.gameState.currentRound;
             S.awaitingHost = false;
@@ -1196,6 +1307,7 @@ const NetworkController = {
         const S = SessionModel;
         S.hasLeftGame = false;
         S.awaitingHost = false;
+        S.spectating = false;
         SetupView.setMatchInProgressVisible(false);
         SetupView.hideModal();
         GameView.hideWinnerModal();

@@ -177,7 +177,10 @@
                         <div><strong data-i18n="lobby.guestBots">Botarnas nivå:</strong> <span id="guest-view-bot-level" style="color:#38bdf8;" data-i18n="bot.medium">Medel</span></div>
                     </div>
 
-                    <div id="match-in-progress-notice" class="lobby-match-notice" style="display:none;" data-i18n="lobby.matchInProgress">⏳ En match pågår just nu. Du är med från nästa match.</div>
+                    <div id="match-in-progress-notice" class="lobby-match-notice" style="display:none;">
+                        <div data-i18n="lobby.matchInProgress">⏳ En match pågår just nu. Du är med från nästa match.</div>
+                        <button id="watch-match-btn" class="btn" style="width:100%; margin-top:0.5rem; background:#0369a1; font-size:0.9rem;" data-i18n="lobby.watch">👀 Titta på matchen</button>
+                    </div>
 
                     <div id="lobby-player-count-title" style="text-align:left; font-size:0.85rem; margin-bottom:0.25rem; font-weight:bold;" data-i18n="lobby.playerCount" data-i18n-params='{"count":1}'>Anslutna spelare (1/8):</div>
                     <ul id="connected-players-list" class="lobby-list"></ul>
@@ -291,7 +294,7 @@
             <div id="turn-banner-box" class="turn-banner-box" data-i18n="game.welcome">Välkommen! Välj spelläge i menyn.</div>
 
             <section class="section-card">
-                <h2 class="section-title" data-i18n="game.opponents">Motståndare</h2>
+                <h2 id="opponents-title" class="section-title" data-i18n="game.opponents">Motståndare</h2>
                 <div id="opponents-container" class="opponents-grid"></div>
             </section>
 

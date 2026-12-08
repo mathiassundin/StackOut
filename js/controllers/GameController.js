@@ -23,6 +23,7 @@ const GameController = {
             blitzTimeRemaining: GameModel.blitzTimeRemaining,
             canAct: this.canAct(),
             selectedCard: this.getSelectedCard(),
+            spectating: SessionModel.spectating,
             soundOn: PreferencesModel.isSoundOn(),
             messyPiles: PreferencesModel.isMessyPiles()
         });
@@ -462,13 +463,17 @@ const GameController = {
         let user = state.players[SessionModel.myPlayerId] || { name: '' };
         let iWon = state.winnerName === user.name;
 
-        let title = I18n.t(iWon ? 'winner.youWon' : 'winner.gameOver');
+        // Åskådaren varken vann eller förlorade.
+        const spectating = SessionModel.spectating;
+        let title = I18n.t(iWon ? 'winner.youWon' : (spectating ? 'winner.spectatorTitle' : 'winner.gameOver'));
         let text;
         if (state.winReason === 'lastStanding') {
             text = iWon ? I18n.t('winner.lastStandingYou') : I18n.t('winner.lastStandingOther', { name: state.winnerName });
         } else if (state.customWinMsg) {
             // Från en värd med en äldre version av spelet, som skickade färdig text.
             text = state.customWinMsg;
+        } else if (spectating) {
+            text = I18n.t('winner.spectatorText', { name: state.winnerName });
         } else {
             text = iWon
                 ? I18n.t('winner.youText')
@@ -501,6 +506,11 @@ const GameController = {
     /* ---------- Lämna spelet ---------- */
 
     confirmLeaveGame() {
+        // Åskådaren går bara tillbaka till lobbyn, utan att fråga.
+        if (SessionModel.spectating) {
+            NetworkController.stopSpectating();
+            return;
+        }
         if (GameView.confirmLeave()) {
             this.leaveGameToLobby();
         }

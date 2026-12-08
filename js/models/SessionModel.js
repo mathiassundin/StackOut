@@ -11,6 +11,8 @@ const SessionModel = {
     connectedPlayersList: [],
     currentRoomId: '',
     hasLeftGame: false,
+    // Gäst som anslöt mitt i en match och tittar på den (har ingen plats i matchen).
+    spectating: false,
     isMyReadyStatus: false,
 
     // Eget peer-id i rummet (sparas separat eftersom PeerJS nollställer peer.id

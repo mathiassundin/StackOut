@@ -51,6 +51,7 @@ const SetupView = {
             if (btn) handlers.onRemoveBot(parseInt(btn.dataset.removeBot, 10));
         };
         this.el('toggle-ready-btn').onclick = () => handlers.onToggleReady();
+        this.el('watch-match-btn').onclick = () => handlers.onWatchMatch();
         this.el('start-online-game-btn').onclick = () => handlers.onStartOnlineGame();
 
         document.querySelectorAll('.lang-btn[data-lang]').forEach(btn => {
@@ -303,6 +304,8 @@ const SetupView = {
                 }
             } else if (p.disconnected) {
                 statusText = `<span style="color:#94a3b8; font-weight:bold;">${I18n.t('lobby.disconnected')}</span>`;
+            } else if (p.spectating) {
+                statusText = `<span style="color:#38bdf8; font-weight:bold;">${I18n.t('lobby.spectating')}</span>`;
             } else if (p.isReady) {
                 statusText = `<span style="color:#4ade80; font-weight:bold;">${I18n.t('lobby.isReady')}</span>`;
             } else {

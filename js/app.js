@@ -23,6 +23,7 @@
         onAddBot: () => NetworkController.addBot(),
         onRemoveBot: (id) => NetworkController.removeBot(id),
         onToggleReady: () => NetworkController.toggleReadyStatus(),
+        onWatchMatch: () => NetworkController.startSpectating(),
         onStartOnlineGame: () => NetworkController.startOnlineGameHost(),
         onSetLanguage: (lang) => I18n.setLanguage(lang)
     });

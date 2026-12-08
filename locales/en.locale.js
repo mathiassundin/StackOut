@@ -64,7 +64,7 @@ I18n.register('en', {
         <ul>
             <li>Create a room and share the code or the link. You can be 2–8 players and fill up with bots.</li>
             <li>The host can reopen their last room with the same code. The old link then works again, and the room's statistics are kept.</li>
-            <li>Anyone who joins in the middle of a match waits in the lobby and plays from the next match.</li>
+            <li>Anyone who joins in the middle of a match can watch it and plays from the next match.</li>
             <li>If you lose your connection in the middle of a match, your seat is held for 60 seconds.</li>
             <li>Everyone picks their own language. You can play together even if you use different languages.</li>
         </ul>`,
@@ -130,6 +130,8 @@ I18n.register('en', {
     "lobby.removeBotTitle": "Remove the bot",
     "lobby.removeBotAria": "Remove {name}",
     "lobby.disconnected": "📵 Disconnected",
+    "lobby.spectating": "👀 Watching",
+    "lobby.watch": "👀 Watch the match",
     "lobby.isReady": "✅ READY",
     "lobby.notReady": "⏳ Not ready",
     "lobby.waitingPlayers": "Waiting for more players ({count}/8)...",
@@ -137,6 +139,7 @@ I18n.register('en', {
     "lobby.startCount": "Start Game ({count} players) 🚀",
 
     /* ---------- Menu status line ---------- */
+    "status.spectateUnavailable": "The host has an older version of the game and can't show the match.",
     "status.reopening": "Reopening room {code}...",
     "status.reopenCodeTaken": "The code {code} is in use right now, so the room got a new code. The statistics are kept.",
     "status.creatingRoom": "Creating online room...",
@@ -164,6 +167,7 @@ I18n.register('en', {
     "sys.roomReopened": "{name} reopened the room. The statistics from last time are kept.",
     "sys.roomCreated": "{name} created the room.",
     "sys.joined": "{name} joined the lobby.",
+    "sys.spectating": "{name} is watching the match.",
     "sys.joinedWaiting": "{name} joined and will play from the next match.",
     "sys.leftLobby": "{name} left the lobby.",
     "sys.away": "{name} lost the connection. Their seat is held for {seconds} seconds.",
@@ -212,6 +216,8 @@ I18n.register('en', {
     "game.deck": "Draw pile: {n}",
     "game.recycle": "Discarded: {n}",
     "game.leave": "Leave",
+    "game.stopWatching": "Stop watching",
+    "game.players": "Players",
     "game.menu": "Menu",
     "game.confirmLeave": "Do you really want to leave the game?",
     "game.myBoard": "Your Board ({name})",
@@ -239,6 +245,7 @@ I18n.register('en', {
     "banner.gameOver": "🏁 GAME OVER! Winner: {name}",
     "banner.myTurn": "⭐ YOUR TURN! (Round {round}){blitz} - Play cards or put a card on one of your discard piles.",
     "banner.waiting": "⏳ WAITING: It's {name}'s turn.{blitz}",
+    "banner.spectating": "👀 WATCHING: It's {name}'s turn.{blitz}",
     "banner.anotherPlayer": "another player",
     "banner.blitz": " [Blitz: {s}s]",
 
@@ -313,6 +320,8 @@ I18n.register('en', {
     "winner.defaultTitle": "🏆 Winner!",
     "winner.youWon": "🏆 CONGRATULATIONS! YOU WON!",
     "winner.gameOver": "💔 GAME OVER!",
+    "winner.spectatorTitle": "🏁 THE MATCH IS OVER!",
+    "winner.spectatorText": "{name} emptied their pile first and won the match.",
     "winner.youText": "You emptied your pile first and won the game!",
     "winner.otherText": "{name} emptied their pile first and won the game. Better luck next time!",
     "winner.lastStandingYou": "🏆 You won because you are the last player left in the game!",

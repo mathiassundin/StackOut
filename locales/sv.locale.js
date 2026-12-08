@@ -64,7 +64,7 @@ I18n.register('sv', {
         <ul>
             <li>Skapa ett rum och dela koden eller länken. Ni kan vara 2–8 spelare och fylla ut med botar.</li>
             <li>Värden kan öppna sitt förra rum igen med samma kod. Då fungerar den gamla länken, och rummets statistik finns kvar.</li>
-            <li>Den som ansluter mitt i en match väntar i lobbyn och är med från nästa match.</li>
+            <li>Den som ansluter mitt i en match kan titta på matchen och är med från nästa match.</li>
             <li>Tappar du anslutningen mitt i en match hålls din plats i 60 sekunder.</li>
             <li>Alla väljer sitt eget språk. Ni kan spela ihop även om ni har olika språk.</li>
         </ul>`,
@@ -130,6 +130,8 @@ I18n.register('sv', {
     "lobby.removeBotTitle": "Ta bort boten",
     "lobby.removeBotAria": "Ta bort {name}",
     "lobby.disconnected": "📵 Frånkopplad",
+    "lobby.spectating": "👀 Tittar på",
+    "lobby.watch": "👀 Titta på matchen",
     "lobby.isReady": "✅ REDO",
     "lobby.notReady": "⏳ Inte redo",
     "lobby.waitingPlayers": "Väntar på fler spelare ({count}/8)...",
@@ -137,6 +139,7 @@ I18n.register('sv', {
     "lobby.startCount": "Starta Spel ({count} spelare) 🚀",
 
     /* ---------- Statusrad i menyn ---------- */
+    "status.spectateUnavailable": "Värden har en äldre version av spelet och kan inte visa matchen.",
     "status.reopening": "Öppnar rummet {code} igen...",
     "status.reopenCodeTaken": "Koden {code} används just nu, så rummet fick en ny kod. Statistiken finns kvar.",
     "status.creatingRoom": "Skapar online-rum...",
@@ -164,6 +167,7 @@ I18n.register('sv', {
     "sys.roomReopened": "{name} öppnade rummet igen. Statistiken från förra gången finns kvar.",
     "sys.roomCreated": "{name} har skapat rummet.",
     "sys.joined": "{name} har gått med i lobbyn.",
+    "sys.spectating": "{name} tittar på matchen.",
     "sys.joinedWaiting": "{name} har gått med och är med från nästa match.",
     "sys.leftLobby": "{name} har lämnat lobbyn.",
     "sys.away": "{name} tappade anslutningen. Platsen hålls i {seconds} sekunder.",
@@ -212,6 +216,8 @@ I18n.register('sv', {
     "game.deck": "Draghög: {n}",
     "game.recycle": "Kasserade: {n}",
     "game.leave": "Lämna",
+    "game.stopWatching": "Sluta titta",
+    "game.players": "Spelare",
     "game.menu": "Meny",
     "game.confirmLeave": "Vill du verkligen lämna spelet?",
     "game.myBoard": "Din Spelplan ({name})",
@@ -239,6 +245,7 @@ I18n.register('sv', {
     "banner.gameOver": "🏁 SPELET ÄR SLUT! Vinnare: {name}",
     "banner.myTurn": "⭐ DIN TUR! (Omgång {round}){blitz} - Spela ut kort eller lägg ett kort på din slänghög.",
     "banner.waiting": "⏳ VÄNTAR PÅ TUR: Det är {name}s tur.{blitz}",
+    "banner.spectating": "👀 DU TITTAR PÅ: Det är {name}s tur.{blitz}",
     "banner.anotherPlayer": "en annan spelare",
     "banner.blitz": " [Blitz: {s}s]",
 
@@ -313,6 +320,8 @@ I18n.register('sv', {
     "winner.defaultTitle": "🏆 Vinnare!",
     "winner.youWon": "🏆 GRATTIS! DU VANN!",
     "winner.gameOver": "💔 SPELET ÄR SLUT!",
+    "winner.spectatorTitle": "🏁 MATCHEN ÄR SLUT!",
+    "winner.spectatorText": "{name} tömde sin hög först och vann matchen.",
     "winner.youText": "Du tömde din hög först och vann spelet!",
     "winner.otherText": "{name} tömde sin hög först och vann spelet. Bättre lycka nästa gång!",
     "winner.lastStandingYou": "🏆 Du vann för du är ensam kvar i spelet!",

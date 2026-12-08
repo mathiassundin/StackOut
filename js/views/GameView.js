@@ -257,13 +257,15 @@ const GameView = {
     },
 
     /*
-     * vm = { state, myPlayerId, gameType, hasLeftGame, gameMode, blitzTimeRemaining, canAct, soundOn, messyPiles }
+     * vm = { state, myPlayerId, gameType, hasLeftGame, gameMode, blitzTimeRemaining, canAct, soundOn, messyPiles, spectating }
+     * spectating: åskådare (online) – alla spelare visas som motspelare och den egna spelplanen döljs.
      */
     render(vm) {
         const { state, myPlayerId, hasLeftGame, gameMode, blitzTimeRemaining, canAct } = vm;
         this.gameType = vm.gameType;
         // Bannern ritas också om mellan omritningarna (blitz-klockan, tips), så underlaget sparas.
-        this.bannerVm = { state, myPlayerId, gameMode, blitzTimeRemaining, selectedCard: vm.selectedCard || null };
+        const spectating = !!vm.spectating;
+        this.bannerVm = { state, myPlayerId, gameMode, blitzTimeRemaining, selectedCard: vm.selectedCard || null, spectating };
 
         // Mät upp korten innan de ritas om, så att animationerna vet varifrån korten kommer.
         AnimationView.cancelAll();
@@ -281,7 +283,11 @@ const GameView = {
 
         this.setMenuButtonVisible(state.gameOver);
         this.setLeaveButtonVisible(!state.gameOver && !hasLeftGame && state.players.length > 0);
-        this.setHintButtonVisible(!state.gameOver && !hasLeftGame && state.players.length > 0);
+        this.setHintButtonVisible(!state.gameOver && !hasLeftGame && state.players.length > 0 && !spectating);
+        // Åskådaren har ingen egen spelplan, och "Lämna" blir "Sluta titta".
+        this.el('local-player-section').style.display = spectating ? 'none' : '';
+        I18n.setText(this.el('opponents-title'), spectating ? 'game.players' : 'game.opponents');
+        I18n.setText(this.el('leave-game-btn'), spectating ? 'game.stopWatching' : 'game.leave');
         this.setSoundButton(vm.soundOn);
         this.messyPiles = !!vm.messyPiles;
         this.pileSeed = String(state.gameId || '');
@@ -404,7 +410,7 @@ const GameView = {
     renderTurnBanner() {
         const b = this.bannerVm;
         if (!b) return;
-        const { state, myPlayerId, gameMode, blitzTimeRemaining, selectedCard } = b;
+        const { state, myPlayerId, gameMode, blitzTimeRemaining, selectedCard, spectating } = b;
         let isMyTurn = state.turnIndex === myPlayerId;
         let activePlayer = state.players[state.turnIndex];
         let turnBannerBox = this.el('turn-banner-box');
@@ -413,6 +419,11 @@ const GameView = {
         const blitzSuffix = gameMode === 'blitz' ? I18n.t('banner.blitz', { s: blitzTimeRemaining }) : '';
         if (state.gameOver) {
             I18n.setRawText(turnBannerBox, I18n.t('banner.gameOver', { name: this.displayName(state.winnerName) }));
+            turnBannerBox.classList.remove('is-my-turn');
+            localSection.classList.remove('active-player-board');
+        } else if (spectating) {
+            const name = activePlayer ? activePlayer.name : I18n.t('banner.anotherPlayer');
+            I18n.setRawText(turnBannerBox, I18n.t('banner.spectating', { name, blitz: blitzSuffix }));
             turnBannerBox.classList.remove('is-my-turn');
             localSection.classList.remove('active-player-board');
         } else if (isMyTurn) {
