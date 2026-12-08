@@ -37,6 +37,11 @@ const GameController = {
             if (PreferencesModel.isSoundOn()) SoundView.playTurn();
             // Värden och single player visar redan "Din tur!" när turen byts.
             if (SessionModel.gameType === 'online' && !SessionModel.isHost) GameView.showToast("Din tur!");
+            GameView.announce("Din tur!");
+            // Ligger fliken i bakgrunden blinkar titeln och ikonen får en röd prick.
+            AttentionView.alertTurn();
+        } else if (!myTurn) {
+            AttentionView.clear();
         }
         this.wasMyTurn = myTurn;
     },
@@ -55,6 +60,7 @@ const GameController = {
 
     rejectMove(text = Config.INVALID_MOVE_TEXT) {
         this.setMessage(text);
+        GameView.announce(text);
         if (PreferencesModel.isSoundOn()) SoundView.playError();
     },
 
@@ -63,6 +69,54 @@ const GameController = {
         PreferencesModel.setSoundOn(on);
         if (on) SoundView.unlock();
         GameView.setSoundButton(on);
+    },
+
+    /* Escape: avmarkera det valda kortet. */
+    clearSelection() {
+        if (!GameModel.state.selectedCard) return;
+        GameModel.state.selectedCard = null;
+        this.updateUI();
+    },
+
+    /* ---------- Tips ---------- */
+
+    showHint() {
+        const state = GameModel.state;
+        if (!this.canAct()) {
+            GameView.showToast(state.gameOver ? 'Spelet är slut.' : 'Vänta på din tur.');
+            return;
+        }
+        const me = SessionModel.myPlayerId;
+        const hint = GameModel.findHint(me);
+        if (!hint) return;
+
+        const p = `p${me}`;
+        const cardName = (card) => card && card.type === 'joker' ? 'jokern' : (card ? String(card.value) : 'kortet');
+        if (hint.type === 'play') {
+            const card = GameModel.getSelectableCard(me, hint.source, hint.index);
+            const from = hint.source === 'stock' ? 'din spelhög'
+                : hint.source === 'discard' ? `slänghög ${hint.index + 1}` : 'handen';
+            const fromSlot = hint.source === 'stock' ? `${p}-stock`
+                : hint.source === 'discard' ? `${p}-discard-${hint.index}` : `${p}-hand-${hint.index}`;
+            GameView.showHint([fromSlot, `center-${hint.center}`],
+                `💡 Tips: Lägg ${cardName(card)} från ${from} på mitthög ${hint.center + 1}.`);
+        } else {
+            const card = state.players[me].hand[hint.handIndex];
+            // Går något att spela är det bara jokrar, och dem är det oftast bäst att spara.
+            const intro = GameModel.hasAnyPlay(me) ? 'Spara jokrarna till senare.' : 'Inga fler kort går att spela.';
+            GameView.showHint([`${p}-hand-${hint.handIndex}`, `${p}-discard-${hint.discardIndex}`],
+                `💡 Tips: ${intro} Lägg ${cardName(card)} från handen på slänghög ${hint.discardIndex + 1} för att avsluta turen.`);
+        }
+    },
+
+    /* ---------- Snabbreaktioner ---------- */
+
+    /* En emojireaktion i chatten visas också vid avsändarens bräde. */
+    showReaction(senderName, text) {
+        const players = GameModel.state.players;
+        if (!players.length || SetupView.isModalVisible()) return;
+        const seat = players.findIndex(p => p && !p.isLeft && p.name === senderName);
+        if (seat !== -1) GameView.showReaction(seat, text);
     },
 
     togglePileStyle() {
@@ -77,11 +131,13 @@ const GameController = {
         SessionModel.hasLeftGame = false;
         SetupView.hideModal();
         StatsView.hide();
+        GameView.hideWinnerModal();
         GameView.hideGameChat();
 
         const settings = SetupView.getSingleSettings();
         GameModel.gameMode = settings.mode;
         GameModel.blitzTimeLimit = settings.blitzTime;
+        GameModel.botLevel = settings.botLevel;
 
         let val = settings.playerCount;
         let count = val === 'debug' || val === '8_cards' ? 2 : parseInt(val);
@@ -362,6 +418,46 @@ const GameController = {
         this.showWinnerModal();
     },
 
+    /* "Spela igen": samma inställningar (single player) eller samma spelare (online, bara värden). */
+    playAgain() {
+        if (SessionModel.gameType === 'online') {
+            if (SessionModel.isHost) NetworkController.startRematch();
+            return;
+        }
+        this.startGame();
+    },
+
+    /* Siffror till sammanfattningen efter matchen. */
+    buildMatchSummary() {
+        const state = GameModel.state;
+        const me = SessionModel.myPlayerId;
+        const rows = state.players.map((p, i) => {
+            if (!p) return null;
+            const stats = p.stats || GameModel.emptyMatchStats();
+            return {
+                name: p.name,
+                color: p.color || Config.PLAYER_COLORS[i % Config.PLAYER_COLORS.length],
+                isMe: i === me,
+                isWinner: p.name === state.winnerName,
+                left: !!p.isLeft,
+                played: stats.played,
+                jokers: stats.jokers,
+                completed: stats.completed,
+                discarded: stats.discarded,
+                stockLeft: p.stock ? p.stock.length : 0
+            };
+        }).filter(Boolean);
+
+        let duration = null;
+        if (state.startedAt && state.endedAt && state.endedAt >= state.startedAt) {
+            const total = Math.round((state.endedAt - state.startedAt) / 1000);
+            const min = Math.floor(total / 60);
+            const sec = total % 60;
+            duration = min > 0 ? `${min} min ${sec} s` : `${sec} s`;
+        }
+        return { duration, rounds: state.currentRound, rows };
+    },
+
     showWinnerModal() {
         const state = GameModel.state;
         let user = state.players[SessionModel.myPlayerId] || { name: '' };
@@ -377,7 +473,27 @@ const GameController = {
                 : `${state.winnerName} tömde sin hög först och vann spelet. Bättre lycka nästa gång!`;
         }
 
-        GameView.showWinnerModal(title, text, SessionModel.gameType === 'online');
+        const isOnline = SessionModel.gameType === 'online';
+        let buttons;
+        let note = '';
+        if (!isOnline) {
+            buttons = [
+                { label: 'Spela igen 🔄', action: 'play-again', primary: true },
+                { label: 'Tillbaka till Huvudmeny 🏠', action: 'menu' }
+            ];
+        } else if (SessionModel.isHost) {
+            buttons = [
+                { label: 'Spela igen med samma spelare 🔄', action: 'play-again', primary: true },
+                { label: 'Tillbaka till Lobby 🏠', action: 'lobby' }
+            ];
+        } else {
+            buttons = [{ label: 'Tillbaka till Lobby 🏠', action: 'lobby' }];
+            note = 'Värden kan starta en ny match direkt – då kommer du med automatiskt.';
+        }
+
+        // Den som startar nästa match kan ändra inställningarna direkt i vinnarrutan.
+        SetupView.renderRematchSettings(!isOnline ? 'single' : (SessionModel.isHost ? 'online' : null));
+        GameView.showWinnerModal(title, text, { buttons, note, summary: this.buildMatchSummary() });
     },
 
     /* ---------- Lämna spelet ---------- */

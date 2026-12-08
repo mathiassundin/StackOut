@@ -33,6 +33,9 @@
         onReturnToLobbyFromWin: () => NetworkController.returnToLobbyFromWin(),
         onToggleSound: () => GameController.toggleSound(),
         onTogglePileStyle: () => GameController.togglePileStyle(),
+        onHint: () => GameController.showHint(),
+        onPlayAgain: () => GameController.playAgain(),
+        onClearSelection: () => GameController.clearSelection(),
         onSelectCard: (source, index) => GameController.selectCard(source, index),
         onPlayToCenter: (index) => GameController.playToCenter(index),
         onOwnDiscard: (index) => GameController.clickOwnDiscard(index)
@@ -67,5 +70,10 @@
         if (document.visibilityState === 'visible') NetworkController.onPageVisible();
     });
 
-    window.onload = () => SetupController.openSetup();
+    AttentionView.init();
+
+    window.onload = () => {
+        SetupController.openSetup();
+        VersionController.init();
+    };
 })();

@@ -6,6 +6,9 @@
  *   data-slot         platsen för ett kort/en hög (AnimationView)
  *   data-drag-source  kort som går att dra (DragView)
  *   data-drop         högar man kan släppa kort på (DragView)
+ *
+ * Tillgänglighet: drag och turbyten läses upp via en dold aria-live-region (announce),
+ * och alla egna kort/högar går att nå och välja med tangentbordet (Tab + Enter/Mellanslag).
  */
 const GameView = {
     handlers: {},
@@ -19,6 +22,16 @@ const GameView = {
     pileSeed: '',
     // Så många kort under det översta syns i en stökig hög.
     PILE_DEPTH: 3,
+    // Tipsknappen: markerade platser och när markeringen försvinner.
+    hint: null,
+    hintTimer: null,
+    HINT_MS: 4000,
+    // Snabbreaktioner vid spelarnas bräden: spelplats -> { text, at }.
+    reactions: {},
+    reactionTimer: null,
+    REACTION_MS: 3500,
+    // Fler drag än så här på en gång läses inte upp (t.ex. vid återanslutning).
+    MAX_ANNOUNCED_MOVES: 4,
 
     el(id) {
         return document.getElementById(id);
@@ -30,8 +43,30 @@ const GameView = {
         this.el('in-game-menu-btn').onclick = () => handlers.onOpenMenu();
         this.el('sound-toggle-btn').onclick = () => handlers.onToggleSound();
         this.el('pile-style-btn').onclick = () => handlers.onTogglePileStyle();
+        this.el('hint-btn').onclick = () => handlers.onHint();
         this.el('player-stock-top').onclick = () => handlers.onSelectCard('stock', 0);
-        document.querySelector('[data-action="return-to-lobby-from-win"]').onclick = () => handlers.onReturnToLobbyFromWin();
+
+        // Tangentbord: Enter/Mellanslag "klickar" på kort som inte är riktiga knappar,
+        // och Escape avmarkerar det valda kortet.
+        document.addEventListener('keydown', (e) => {
+            const t = e.target;
+            if ((e.key === 'Enter' || e.key === ' ') && t && t.matches && t.matches('[role="button"]:not(button)')) {
+                e.preventDefault();
+                t.click();
+            } else if (e.key === 'Escape' && !ViewUtils.isEditableField(t)) {
+                handlers.onClearSelection();
+            }
+        });
+    },
+
+    /* Läser upp en text för skärmläsare (syns inte på skärmen). */
+    announce(text) {
+        const region = this.el('sr-announcer');
+        if (!region || !text) return;
+        const line = document.createElement('div');
+        line.textContent = text;
+        region.appendChild(line);
+        while (region.children.length > 5) region.firstElementChild.remove();
     },
 
     /* ---------- Små UI-element ---------- */
@@ -64,6 +99,10 @@ const GameView = {
 
     setLeaveButtonVisible(visible) {
         this.el('leave-game-btn').style.display = visible ? 'inline-block' : 'none';
+    },
+
+    setHintButtonVisible(visible) {
+        this.el('hint-btn').style.display = visible ? 'inline-block' : 'none';
     },
 
     setSoundButton(on) {
@@ -102,20 +141,90 @@ const GameView = {
         this.el('winner-modal').style.display = 'none';
     },
 
-    showWinnerModal(title, text, isOnline) {
+    /*
+     * opts = {
+     *   buttons: [{ label, action: 'play-again' | 'menu' | 'lobby', primary }],
+     *   note: text under knapparna (valfri),
+     *   summary: { duration, rounds, rows: [{ name, color, isMe, isWinner, left, played, jokers, completed, discarded, stockLeft }] }
+     * }
+     */
+    showWinnerModal(title, text, opts = {}) {
         this.el('winner-title').textContent = title;
         this.el('winner-text').textContent = text;
+        this.renderMatchSummary(opts.summary);
 
+        const actions = {
+            'play-again': () => this.handlers.onPlayAgain(),
+            'menu': () => this.handlers.onOpenMenu(),
+            'lobby': () => this.handlers.onReturnToLobbyFromWin()
+        };
         let modalButtons = this.el('winner-modal-buttons');
-        if (isOnline) {
-            modalButtons.innerHTML = `<button class="btn" style="background: #2563eb;">Tillbaka till Lobby 🏠</button>`;
-            modalButtons.firstElementChild.onclick = () => this.handlers.onReturnToLobbyFromWin();
-        } else {
-            modalButtons.innerHTML = `<button class="btn" style="background: #2563eb;">Tillbaka till Huvudmeny 🏠</button>`;
-            modalButtons.firstElementChild.onclick = () => this.handlers.onOpenMenu();
-        }
+        modalButtons.innerHTML = '';
+        (opts.buttons || []).forEach(b => {
+            const btn = document.createElement('button');
+            btn.className = 'btn';
+            btn.style.background = b.primary ? '#16a34a' : '#2563eb';
+            btn.textContent = b.label;
+            btn.onclick = actions[b.action];
+            modalButtons.appendChild(btn);
+        });
+        const note = this.el('winner-note');
+        note.textContent = opts.note || '';
+        note.style.display = opts.note ? 'block' : 'none';
 
         this.el('winner-modal').style.display = 'flex';
+        this.announce(`${title} ${text}`);
+        if (modalButtons.firstElementChild) modalButtons.firstElementChild.focus({ preventScroll: true });
+    },
+
+    /* Sammanfattningen efter matchen: tid, omgångar och en rad per spelare. Bäst i varje kolumn får en stjärna. */
+    renderMatchSummary(summary) {
+        const box = this.el('winner-summary');
+        if (!summary || !summary.rows || summary.rows.length === 0) {
+            box.innerHTML = '';
+            box.style.display = 'none';
+            return;
+        }
+        const columns = [
+            { key: 'played', label: 'Utspelade', title: 'Kort lagda på mitthögarna', best: 'max' },
+            { key: 'completed', label: 'Fulla högar', title: 'Mitthögar som spelaren fyllde till 12', best: 'max' },
+            { key: 'jokers', label: 'Jokrar', title: 'Jokrar som spelaren lade ut', best: 'max' },
+            { key: 'stockLeft', label: 'Kvar', title: 'Kort kvar i spelhögen', best: 'min' }
+        ];
+        const active = summary.rows.filter(r => !r.left);
+        const bestOf = {};
+        columns.forEach(col => {
+            const values = active.map(r => r[col.key]);
+            if (values.length < 2) return;
+            const best = col.best === 'max' ? Math.max(...values) : Math.min(...values);
+            // Ingen stjärna om alla har samma värde eller om bästa värdet är 0 i en "max"-kolumn.
+            if (values.every(v => v === best) || (col.best === 'max' && best === 0)) return;
+            bestOf[col.key] = best;
+        });
+
+        const meta = [];
+        if (summary.duration) meta.push(`⏱️ ${summary.duration}`);
+        if (summary.rounds) meta.push(`🔁 ${summary.rounds} omgångar`);
+
+        let html = `<div class="summary-meta">${meta.join(' · ')}</div>`;
+        html += '<div class="summary-scroll"><table class="stats-table summary-table"><thead><tr><th scope="col">Spelare</th>';
+        columns.forEach(col => { html += `<th scope="col" title="${col.title}">${col.label}</th>`; });
+        html += '</tr></thead><tbody>';
+        summary.rows.forEach(r => {
+            const name = ViewUtils.escapeHTML(r.name) + (r.isMe && r.name !== 'Du' ? ' (du)' : '');
+            const crown = r.isWinner ? ' 🏆' : '';
+            html += `<tr class="${r.isMe ? 'summary-me' : ''}${r.left ? ' summary-left' : ''}">`;
+            html += `<th scope="row" style="color:${ViewUtils.escapeHTML(r.color)}">${name}${crown}${r.left ? ' <span class="summary-left-tag">lämnade</span>' : ''}</th>`;
+            columns.forEach(col => {
+                const value = r.left && col.key === 'stockLeft' ? '–' : r[col.key];
+                const star = !r.left && bestOf[col.key] === r[col.key] ? ' ★' : '';
+                html += `<td>${value}${star}</td>`;
+            });
+            html += '</tr>';
+        });
+        html += '</tbody></table></div>';
+        box.innerHTML = html;
+        box.style.display = 'block';
     },
 
     /* ---------- Rendering av spelbordet ---------- */
@@ -146,6 +255,11 @@ const GameView = {
         AnimationView.cancelAll();
         const before = AnimationView.captureRects();
         const newMoves = this.takeNewMoves(state);
+        // Fokus (tangentbord) flyttas tillbaka till samma plats efter omritningen.
+        const focused = document.activeElement;
+        const focusedSlot = focused && focused.dataset ? focused.dataset.slot : null;
+        // Ett nytt drag gör ett gammalt tips inaktuellt.
+        if (newMoves.length > 0) this.clearHint();
 
         this.el('round-display').textContent = 'Omgång: ' + state.currentRound;
         this.el('deck-count').textContent = 'Draghög: ' + state.deck.length;
@@ -153,6 +267,7 @@ const GameView = {
 
         this.setMenuButtonVisible(state.gameOver);
         this.setLeaveButtonVisible(!state.gameOver && !hasLeftGame && state.players.length > 0);
+        this.setHintButtonVisible(!state.gameOver && !hasLeftGame && state.players.length > 0);
         this.setSoundButton(vm.soundOn);
         this.messyPiles = !!vm.messyPiles;
         this.pileSeed = String(state.gameId || '');
@@ -169,9 +284,94 @@ const GameView = {
         this.renderOwnDiscards(state, user, myPlayerId, canAct);
         this.renderHand(state, user, myPlayerId, canAct);
         this.renderMoveLog(state, myPlayerId);
+        this.el('local-reaction-anchor').dataset.reactionSeat = myPlayerId;
+        this.refreshReactions();
+        this.applyHint();
+        this.announceMoves(newMoves, state, myPlayerId);
+
+        const nowFocused = document.activeElement;
+        if (focusedSlot && !(nowFocused && nowFocused.dataset && nowFocused.dataset.slot)) {
+            const again = document.querySelector(`[data-slot="${focusedSlot}"]`);
+            if (again && again.tabIndex >= 0) again.focus({ preventScroll: true });
+        }
 
         AnimationView.play(newMoves, before, myPlayerId);
         DragView.refreshTargets();
+    },
+
+    announceMoves(moves, state, myPlayerId) {
+        moves.slice(-this.MAX_ANNOUNCED_MOVES).forEach(move => {
+            const who = move.player === myPlayerId ? 'Du' : move.name;
+            this.announce(`${who} ${this.describeMove(move)}.`);
+        });
+    },
+
+    /* ---------- Tips ---------- */
+
+    /* Markerar platserna (data-slot) i HINT_MS och visar tipset i bannern. */
+    showHint(slots, text) {
+        this.hint = { slots, until: Date.now() + this.HINT_MS };
+        this.setBannerText(text);
+        this.announce(text);
+        this.applyHint();
+        clearTimeout(this.hintTimer);
+        this.hintTimer = setTimeout(() => this.clearHint(), this.HINT_MS);
+    },
+
+    applyHint() {
+        document.querySelectorAll('.hint-glow').forEach(el => el.classList.remove('hint-glow'));
+        if (!this.hint || this.hint.until < Date.now()) return;
+        this.hint.slots.forEach(slot => {
+            const el = document.querySelector(`[data-slot="${slot}"]`);
+            if (el) el.classList.add('hint-glow');
+        });
+    },
+
+    clearHint() {
+        this.hint = null;
+        clearTimeout(this.hintTimer);
+        this.hintTimer = null;
+        this.applyHint();
+    },
+
+    /* ---------- Snabbreaktioner ---------- */
+
+    /* En emojireaktion visas en stund vid spelarens namn. */
+    showReaction(seat, text) {
+        this.reactions[seat] = { text, at: Date.now() };
+        this.refreshReactions();
+    },
+
+    /*
+     * Ritar bubblorna i alla [data-reaction-seat]. Motståndarna ritas om vid varje uppdatering,
+     * så animationen fortsätter där den var (negativ fördröjning) i stället för att börja om.
+     */
+    refreshReactions() {
+        const now = Date.now();
+        Object.keys(this.reactions).forEach(seat => {
+            if (now - this.reactions[seat].at >= this.REACTION_MS) delete this.reactions[seat];
+        });
+        document.querySelectorAll('[data-reaction-seat]').forEach(anchor => {
+            const r = this.reactions[anchor.dataset.reactionSeat];
+            const old = anchor.querySelector('.reaction-bubble');
+            if (!r) {
+                if (old) old.remove();
+                return;
+            }
+            if (old && old.dataset.at === String(r.at)) return;
+            if (old) old.remove();
+            const bubble = document.createElement('span');
+            bubble.className = 'reaction-bubble';
+            bubble.dataset.at = String(r.at);
+            bubble.setAttribute('aria-hidden', 'true');
+            bubble.style.animationDelay = `-${now - r.at}ms`;
+            ChatView.appendRichText(bubble, r.text);
+            anchor.appendChild(bubble);
+        });
+        clearTimeout(this.reactionTimer);
+        if (Object.keys(this.reactions).length > 0) {
+            this.reactionTimer = setTimeout(() => this.refreshReactions(), 250);
+        }
     },
 
     renderTurnBanner(state, myPlayerId, gameMode, blitzTimeRemaining) {
@@ -257,11 +457,26 @@ const GameView = {
         return html;
     },
 
+    /*
+     * Motståndarnas spelplatser i turordning sett från den egna platsen: först den som
+     * spelar direkt efter mig, sist den som spelar direkt före mig. Har man ingen plats
+     * i spelet visas alla i vanlig ordning.
+     */
+    opponentOrder(playerCount, myPlayerId) {
+        const hasSeat = myPlayerId >= 0 && myPlayerId < playerCount;
+        const start = hasSeat ? myPlayerId + 1 : 0;
+        const order = [];
+        for (let k = 0; k < playerCount; k++) {
+            const seat = (start + k) % playerCount;
+            if (seat !== myPlayerId) order.push(seat);
+        }
+        return order;
+    },
+
     renderOpponents(state, myPlayerId) {
         let oppContainer = this.el('opponents-container');
         oppContainer.innerHTML = '';
-        for (let i = 0; i < state.players.length; i++) {
-            if (i === myPlayerId) continue;
+        for (const i of this.opponentOrder(state.players.length, myPlayerId)) {
             let opp = state.players[i];
             if (!opp || opp.isLeft) continue;
 
@@ -275,7 +490,7 @@ const GameView = {
             let opponentHandBacksHTML = '';
             for (let h = 0; h < handCount; h++) {
                 opponentHandBacksHTML += `
-                    <div class="card mini-card card-back" style="margin-right: 2px;" title="Motståndarkort">
+                    <div class="card mini-card card-back" style="margin-right: 2px;" title="Motståndarkort" aria-hidden="true">
                         <span style="font-size:0.7rem; opacity:0.7;">🎴</span>
                     </div>
                 `;
@@ -290,7 +505,7 @@ const GameView = {
                     <div class="discard-wrapper">
                         <div class="pile">
                             ${this.pileUnderHTML(hog, slot, true)}
-                            <div class="card mini-card ${CardRenderer.getCardClass(topCard)} ${tilt.cls}" style="${tilt.style}" data-slot="${slot}">
+                            <div class="card mini-card ${CardRenderer.getCardClass(topCard)} ${tilt.cls}" style="${tilt.style}" data-slot="${slot}" role="img" aria-label="Slänghög ${dIdx + 1}: ${CardRenderer.speakCard(topCard)}, ${hog.length} kort">
                                 ${CardRenderer.renderCardHTML(topCard)}
                             </div>
                         </div>
@@ -309,13 +524,13 @@ const GameView = {
 
             div.innerHTML = `
                 <div style="font-weight:bold; font-size:0.9rem; margin-bottom:0.4rem; display: flex; justify-content: space-between; align-items: center;">
-                    <span style="color: ${ViewUtils.escapeHTML(opp.color || '#f8fafc')};">${ViewUtils.escapeHTML(opp.name)}</span>
+                    <span class="reaction-anchor" data-reaction-seat="${i}" style="color: ${ViewUtils.escapeHTML(opp.color || '#f8fafc')};">${ViewUtils.escapeHTML(opp.name)}</span>
                     ${badge}
                 </div>
                 <div style="display:flex; gap:0.5rem; justify-content:space-between; align-items:flex-start; margin-bottom:0.4rem;">
                     <div style="display:flex; flex-direction:column; align-items:center;">
                         <div class="opp-heading">Spelhög</div>
-                        <div class="card mini-card ${CardRenderer.getCardClass(topStock)}" data-slot="p${i}-stock">
+                        <div class="card mini-card ${CardRenderer.getCardClass(topStock)}" data-slot="p${i}-stock" role="img" aria-label="Spelhög: ${CardRenderer.speakCard(topStock)}, ${opp.stock.length} kort kvar">
                             ${CardRenderer.renderCardHTML(topStock)}
                         </div>
                         <div class="discard-stack-count" style="color:#38bdf8; font-weight:bold;">${opp.stock.length} kvar</div>
@@ -327,7 +542,7 @@ const GameView = {
                         </div>
                     </div>
                 </div>
-                <div data-slot="p${i}-hand" style="background: rgba(15, 23, 42, 0.6); padding: 0.3rem; border-radius: 6px; border: 1px solid #1e293b; display: flex; align-items: center; gap: 0.3rem;">
+                <div data-slot="p${i}-hand" aria-label="Hand: ${handCount} kort" style="background: rgba(15, 23, 42, 0.6); padding: 0.3rem; border-radius: 6px; border: 1px solid #1e293b; display: flex; align-items: center; gap: 0.3rem;">
                     <span style="font-size: 0.7rem; color: #94a3b8; font-weight: bold; min-width: 42px;">Hand (${handCount}):</span>
                     <div style="display: flex; flex-wrap: wrap; gap: 2px;">
                         ${opponentHandBacksHTML || '<span style="font-size: 0.7rem; color: #64748b; font-style: italic;">Inga kort</span>'}
@@ -351,6 +566,7 @@ const GameView = {
             btn.dataset.slot = slot;
             btn.dataset.drop = slot;
             btn.onclick = () => this.handlers.onPlayToCenter(index);
+            btn.setAttribute('aria-label', `Mitthög ${index + 1}: ${CardRenderer.speakCard(topCard)}`);
             btn.innerHTML = topCard ? CardRenderer.renderCardHTML(topCard, 'Hög ' + (index + 1)) : '<span class="card-label">Hög ' + (index + 1) + '</span>';
 
             let pile = document.createElement('div');
@@ -370,6 +586,9 @@ const GameView = {
         pStockTopEl.className = `card ${CardRenderer.getCardClass(topUserStock)} ${isStockSelected ? 'selected' : ''}`;
         pStockTopEl.innerHTML = CardRenderer.renderCardHTML(topUserStock);
         pStockTopEl.dataset.slot = `p${myPlayerId}-stock`;
+        pStockTopEl.setAttribute('role', 'button');
+        pStockTopEl.tabIndex = 0;
+        pStockTopEl.setAttribute('aria-label', `Din spelhög: ${CardRenderer.speakCard(topUserStock)}, ${user.stock.length} kort kvar${isStockSelected ? ', vald' : ''}`);
         this.setDragSource(pStockTopEl, canAct && topUserStock ? 'stock-0' : null);
     },
 
@@ -397,6 +616,9 @@ const GameView = {
             const cardEl = wrap.querySelector('.pile > .card:not(.pile-under)');
             cardEl.dataset.slot = slot;
             cardEl.dataset.drop = `discard-${index}`;
+            cardEl.setAttribute('role', 'button');
+            cardEl.tabIndex = 0;
+            cardEl.setAttribute('aria-label', `Din slänghög ${index + 1}: ${CardRenderer.speakCard(topCard)}, ${hog.length} kort${isSel ? ', vald' : ''}`);
             this.setDragSource(cardEl, canAct && topCard ? `discard-${index}` : null);
             cardEl.onclick = () => this.handlers.onOwnDiscard(index);
             discardsContainer.appendChild(wrap);
@@ -426,6 +648,7 @@ const GameView = {
             btn.dataset.slot = `p${myPlayerId}-hand-${index}`;
             this.setDragSource(btn, canAct ? `hand-${index}` : null);
             btn.innerHTML = CardRenderer.renderCardHTML(card);
+            btn.setAttribute('aria-label', `Handkort ${CardRenderer.speakCard(card)}${isSelected ? ', valt' : ''}`);
             btn.onclick = () => this.handlers.onSelectCard('hand', index);
             handContainer.appendChild(btn);
         });

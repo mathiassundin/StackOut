@@ -38,6 +38,7 @@ const SetupView = {
         this.el('online-game-mode').onchange = () => handlers.onChangeOnlineLobby();
         this.el('online-blitz-time').onchange = () => handlers.onChangeOnlineLobby();
         this.el('online-stock-size').onchange = () => handlers.onChangeOnlineLobby();
+        this.el('online-bot-level').onchange = () => handlers.onChangeOnlineLobby();
 
         action('open-stats').onclick = () => handlers.onOpenStats();
         action('open-local-stats').onclick = () => handlers.onOpenLocalStats();
@@ -96,7 +97,8 @@ const SetupView = {
         return {
             mode: this.el('single-game-mode').value,
             blitzTime: parseInt(this.el('single-blitz-time').value),
-            playerCount: this.el('single-player-count').value
+            playerCount: this.el('single-player-count').value,
+            botLevel: this.el('single-bot-level').value
         };
     },
 
@@ -108,7 +110,8 @@ const SetupView = {
         return {
             mode: this.el('online-game-mode').value,
             blitzTime: parseInt(this.el('online-blitz-time').value),
-            stockSize: this.el('online-stock-size').value
+            stockSize: this.el('online-stock-size').value,
+            botLevel: this.el('online-bot-level').value
         };
     },
 
@@ -161,6 +164,11 @@ const SetupView = {
         this.hide('online-step-1');
         this.hide('online-step-join');
         this.show('online-lobby-view');
+    },
+
+    /* Huvudmenyn (val av spelläge) visas, dvs. spelaren är inte mitt i något. */
+    isMainMenuVisible() {
+        return this.isModalVisible() && this.el('setup-view-mode').style.display !== 'none';
     },
 
     isLobbyVisible() {
@@ -221,7 +229,10 @@ const SetupView = {
         btn.style.background = '#334155';
     },
 
-    renderGuestSettings(gMode, bTime, sSize) {
+    renderGuestSettings(gMode, bTime, sSize, botLevel) {
+        const levels = { easy: 'Lätt', medium: 'Medel', hard: 'Svår' };
+        this.el('guest-view-bot-level').textContent = levels[botLevel] || levels.medium;
+
         let modeText = gMode === 'blitz' ? 'Blitz (Tidsbegränsad)' : 'Standard';
         this.el('guest-view-mode').textContent = modeText;
 
@@ -279,6 +290,85 @@ const SetupView = {
         let startBtn = this.el('start-online-game-btn');
         startBtn.disabled = disabled;
         startBtn.textContent = text;
+    },
+
+    /* ---------- Inställningar för nästa match (vinnarrutan) ---------- */
+
+    // Menyns val som går att ändra direkt i vinnarrutan: [id, rubrik].
+    REMATCH_FIELDS: {
+        single: [
+            ['single-game-mode', 'Spelläge'],
+            ['single-blitz-time', 'Blitz-tid per tur'],
+            ['single-player-count', 'Spelare & starthög'],
+            ['single-bot-level', 'Botarnas nivå']
+        ],
+        online: [
+            ['online-game-mode', 'Spelläge'],
+            ['online-blitz-time', 'Blitz-tid per tur'],
+            ['online-stock-size', 'Starthög'],
+            ['online-bot-level', 'Botarnas nivå']
+        ]
+    },
+
+    /*
+     * kind: 'single' | 'online' | null (null döljer rutan, t.ex. för gäster).
+     * Varje val är en kopia av menyns val. En ändring skrivs tillbaka till menyn och
+     * skickar menyns change-händelse, så att allt fungerar precis som om man ändrat i
+     * menyn (värden skickar t.ex. de nya inställningarna till gästerna).
+     */
+    renderRematchSettings(kind) {
+        const box = this.el('rematch-settings');
+        const fields = this.REMATCH_FIELDS[kind];
+        if (!fields) {
+            box.style.display = 'none';
+            return;
+        }
+        const container = this.el('rematch-settings-fields');
+        container.innerHTML = '';
+
+        fields.forEach(([sourceId, labelText]) => {
+            const source = this.el(sourceId);
+            const copy = source.cloneNode(true);
+            copy.id = 'rematch-' + sourceId;
+            copy.value = source.value;
+
+            const row = document.createElement('div');
+            row.className = 'rematch-row';
+            row.dataset.field = sourceId;
+            const label = document.createElement('label');
+            label.htmlFor = copy.id;
+            label.textContent = labelText;
+            row.appendChild(label);
+            row.appendChild(copy);
+            container.appendChild(row);
+
+            copy.onchange = () => {
+                source.value = copy.value;
+                source.dispatchEvent(new Event('change'));
+                this.updateRematchSummary(fields);
+            };
+        });
+        this.updateRematchSummary(fields);
+        box.open = false;
+        box.style.display = 'block';
+    },
+
+    /* Rubriken visar de valda inställningarna, och Blitz-tiden syns bara i Blitz-läget. */
+    updateRematchSummary(fields) {
+        const [[modeId], [blitzId], [sizeId], [botId]] = fields;
+        const text = (id) => {
+            const select = this.el(id);
+            const option = select.options[select.selectedIndex];
+            return option ? option.text.split(' – ')[0].split(' (')[0] : '';
+        };
+        const isBlitz = this.el(modeId).value === 'blitz';
+        const blitzRow = this.el('rematch-settings-fields').querySelector(`[data-field="${blitzId}"]`);
+        if (blitzRow) blitzRow.style.display = isBlitz ? '' : 'none';
+
+        const select = this.el(sizeId);
+        const sizeText = select.options[select.selectedIndex] ? select.options[select.selectedIndex].text : '';
+        const parts = [isBlitz ? `Blitz ${this.el(blitzId).value} s` : text(modeId), sizeText, `Botar: ${text(botId)}`];
+        this.el('rematch-settings-summary').textContent = `⚙️ Nästa match: ${parts.join(' · ')}`;
     },
 
     /* ---------- Rumskod ---------- */

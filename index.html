@@ -4,8 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>StackOut</title>
-    <!-- Favicon -->
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎴</text></svg>">
+    <!-- Ikon, PWA (installera som app) och färg på mobilens statusfält -->
+    <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="StackOut">
     <!-- PeerJS bibliotek för P2P Multiplayer utan egen server -->
     <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
     <link rel="stylesheet" href="css/styles.css">
@@ -65,6 +72,13 @@
                     <option value="4">4 Spelare (12 kort i starthögen)</option>
                     <option value="8_cards">2 Spelare (8 kort i starthögen)</option>
                     <option value="debug">🛠️ Debug-läge (2 kort i starthögen)</option>
+                </select>
+
+                <label for="single-bot-level" style="display:block; text-align:left; font-size:0.85rem; margin-bottom:0.25rem;">Botarnas nivå:</label>
+                <select id="single-bot-level">
+                    <option value="easy">Lätt – missar ibland drag</option>
+                    <option value="medium" selected>Medel</option>
+                    <option value="hard">Svår – planerar flera drag framåt</option>
                 </select>
                 <button class="btn" style="width: 100%; background: #475569; font-size: 0.9rem;" data-action="open-local-stats">📊 Din statistik</button>
                 <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
@@ -139,6 +153,13 @@
                             <option value="debug">🛠️ Debug-läge (2 kort i starthögen)</option>
                         </select>
 
+                        <label for="online-bot-level" style="display:block; text-align:left; font-size:0.85rem; margin-bottom:0.25rem;">Botarnas nivå:</label>
+                        <select id="online-bot-level">
+                            <option value="easy">Lätt – missar ibland drag</option>
+                            <option value="medium" selected>Medel</option>
+                            <option value="hard">Svår – planerar flera drag framåt</option>
+                        </select>
+
                         <button id="add-bot-btn" class="btn" style="width: 100%; background: #475569; font-size: 0.9rem; margin-bottom: 0.75rem;">🤖 Lägg till bot</button>
                     </div>
 
@@ -146,6 +167,7 @@
                         <div><strong>Spelläge:</strong> <span id="guest-view-mode" style="color:#38bdf8;">Standard</span></div>
                         <div id="guest-view-blitz-row" style="display:none;"><strong>Blitz-tid:</strong> <span id="guest-view-blitz-time" style="color:#f59e0b;">20s</span></div>
                         <div><strong>Starthög:</strong> <span id="guest-view-stock" style="color:#38bdf8;">20 kort i starthögen</span></div>
+                        <div><strong>Botarnas nivå:</strong> <span id="guest-view-bot-level" style="color:#38bdf8;">Medel</span></div>
                     </div>
 
                     <div id="lobby-player-count-title" style="text-align:left; font-size:0.85rem; margin-bottom:0.25rem; font-weight:bold;">Anslutna spelare (1/8):</div>
@@ -177,6 +199,8 @@
 
                 <div id="online-status" style="font-size:0.85rem; color:#f87171; font-weight:bold; margin-top:0.5rem; text-align:center;"></div>
             </div>
+
+            <div id="app-version" class="app-version"></div>
         </div>
     </div>
 
@@ -216,14 +240,30 @@
     <div id="winner-modal" class="modal-overlay" style="display: none;">
         <div class="modal-card">
             <h2 id="winner-title">🏆 Vinnare!</h2>
-            <p id="winner-text" style="margin-bottom: 1.5rem; font-size: 1.1rem;"></p>
-            <div style="display: flex; flex-direction: column; gap: 0.6rem;" id="winner-modal-buttons">
-                <button class="btn" style="background: #2563eb;" data-action="return-to-lobby-from-win">Tillbaka till Lobby 🏠</button>
-            </div>
+            <p id="winner-text" style="margin-bottom: 1rem; font-size: 1.1rem;"></p>
+            <!-- Sammanfattning av matchen (fylls i av GameView) -->
+            <div id="winner-summary" class="winner-summary" style="display: none;"></div>
+            <!-- Inställningar för nästa match: kopior av menyns val (SetupView.renderRematchSettings) -->
+            <details id="rematch-settings" class="rematch-settings" style="display: none;">
+                <summary id="rematch-settings-summary">⚙️ Inställningar för nästa match</summary>
+                <div id="rematch-settings-fields" class="rematch-settings-fields"></div>
+            </details>
+            <div style="display: flex; flex-direction: column; gap: 0.6rem;" id="winner-modal-buttons"></div>
+            <p id="winner-note" class="winner-note" style="display: none;"></p>
         </div>
     </div>
 
-    <div id="toast-banner" class="toast-banner">Din tur!</div>
+    <div id="toast-banner" class="toast-banner" aria-hidden="true">Din tur!</div>
+
+    <!-- Uppläsning för skärmläsare (syns inte): drag, turbyten och felmeddelanden. -->
+    <div id="sr-announcer" class="sr-only" aria-live="polite"></div>
+
+    <!-- Visas när en nyare version av spelet finns (VersionController). -->
+    <div id="update-banner" class="update-banner" role="alert" style="display: none;">
+        <span id="update-banner-text">En ny version av StackOut finns.</span>
+        <button id="update-banner-btn" class="btn">Uppdatera</button>
+        <button id="update-banner-close" class="update-banner-close" aria-label="Stäng">✕</button>
+    </div>
 
     <header>
         <h1>StackOut</h1>
@@ -232,7 +272,7 @@
     <main id="game-layout" class="game-layout">
         <div class="game-container">
             <div id="connection-notice" class="connection-notice" role="alert" style="display: none;"></div>
-            <div id="turn-banner-box" class="turn-banner-box" role="status">Välkommen! Välj spelläge i menyn.</div>
+            <div id="turn-banner-box" class="turn-banner-box">Välkommen! Välj spelläge i menyn.</div>
 
             <section class="section-card">
                 <h2 class="section-title">Motståndare</h2>
@@ -245,7 +285,8 @@
                     <span id="round-display" style="color: #38bdf8;">Omgång: 1</span>
                     <span id="deck-count">Draghög: 162</span>
                     <span id="recycle-count" style="color: #94a3b8;">Kasserade: 0</span>
-                    <div style="display:flex; gap:0.4rem;">
+                    <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+                        <button id="hint-btn" class="btn" style="padding: 0.2rem 0.6rem; min-height: 32px; font-size: 0.8rem; background: #a16207; display: none;" title="Visa ett drag du kan göra">💡 Tips</button>
                         <button id="pile-style-btn" class="btn" style="padding: 0.2rem 0.6rem; min-height: 32px; font-size: 0.8rem; background: #334155;" aria-pressed="false">Högar: Raka</button>
                         <button id="sound-toggle-btn" class="btn" style="padding: 0.2rem 0.6rem; min-height: 32px; font-size: 0.9rem; background: #334155;" title="Ljud på – klicka för att stänga av" aria-label="Ljud på – klicka för att stänga av">🔊</button>
                         <button id="leave-game-btn" class="btn" style="padding: 0.2rem 0.6rem; min-height: 32px; font-size: 0.8rem; background: #b91c1c; display: none;">Lämna</button>
@@ -257,7 +298,7 @@
 
             <section id="local-player-section" class="section-card">
                 <h2 class="section-title">
-                    <span id="local-player-name">Din Spelplan (Du)</span>
+                    <span id="local-reaction-anchor" class="reaction-anchor"><span id="local-player-name">Din Spelplan (Du)</span></span>
                     <span id="player-stock-count" style="color:#38bdf8;">Kort kvar: 20</span>
                 </h2>
 
@@ -320,6 +361,8 @@
     <script src="js/views/SetupView.js"></script>
     <script src="js/views/StatsView.js"></script>
     <script src="js/views/ChatView.js"></script>
+    <script src="js/views/AttentionView.js"></script>
+    <script src="js/views/UpdateView.js"></script>
 
     <!-- Controller -->
     <script src="js/controllers/GameController.js"></script>
@@ -327,6 +370,7 @@
     <script src="js/controllers/NetworkController.js"></script>
     <script src="js/controllers/StatsController.js"></script>
     <script src="js/controllers/ChatController.js"></script>
+    <script src="js/controllers/VersionController.js"></script>
 
     <!-- App -->
     <script src="js/app.js"></script>

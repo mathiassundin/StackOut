@@ -32,6 +32,12 @@ const ChatModel = {
         return text.replace(this.shortcutRegex, (match, before, shortcut) => before + this.shortcutMap[shortcut]);
     },
 
+    /* En snabbreaktion: meddelandet består bara av chattens emojis (och mellanslag). */
+    isReaction(text) {
+        const str = String(text || '');
+        return str.trim() !== '' && str.replace(this.ALLOWED_EMOJI_REGEX, '').trim() === '';
+    },
+
     getTimestamp() {
         const now = new Date();
         const hh = String(now.getHours()).padStart(2, '0');

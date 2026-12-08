@@ -70,5 +70,7 @@ const ChatController = {
 
     appendChatMessage(sender, text, isSystem = false, color = '#38bdf8', time = ChatModel.getTimestamp()) {
         ChatView.appendMessage(sender, text, isSystem, color, time);
+        // En snabbreaktion visas också som en bubbla vid avsändarens bräde.
+        if (!isSystem && ChatModel.isReaction(text)) GameController.showReaction(sender, text);
     }
 };

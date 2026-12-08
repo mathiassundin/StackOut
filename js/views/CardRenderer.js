@@ -36,6 +36,13 @@ const CardRenderer = {
         });
     },
 
+    /* Kortet som text för skärmläsare, t.ex. "7", "joker som 5" eller "tom". */
+    speakCard(card) {
+        if (!card) return 'tom';
+        if (card.type === 'joker') return card.använtVarde ? `joker som ${card.använtVarde}` : 'joker';
+        return String(card.value);
+    },
+
     formatCardText(k) {
         if (!k) return '';
         return k.type === 'joker' ? 'J' : String(k.value);

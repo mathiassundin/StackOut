@@ -558,7 +558,7 @@ const NetworkController = {
 
         // Lobbyn förbereds bakom spelet så att "Tillbaka till lobby" fungerar efter spelet.
         if (data.settings) {
-            SetupView.renderGuestSettings(data.settings.mode, data.settings.blitzTime, data.settings.stockSize);
+            SetupView.renderGuestSettings(data.settings.mode, data.settings.blitzTime, data.settings.stockSize, data.settings.botLevel);
         }
         SetupView.showGuestLobby(S.currentRoomId);
         SetupView.setStatus("");
@@ -692,7 +692,8 @@ const NetworkController = {
                         type: 'SETTINGS_UPDATE',
                         gameMode: settings.mode,
                         blitzTimeLimit: settings.blitzTime,
-                        stockSize: settings.stockSize
+                        stockSize: settings.stockSize,
+                        botLevel: settings.botLevel
                     });
                 } catch(e){}
             });
@@ -839,6 +840,8 @@ const NetworkController = {
         const settings = SetupView.getOnlineSettings();
         GameModel.gameMode = settings.mode;
         GameModel.blitzTimeLimit = settings.blitzTime;
+        // Botarna körs hos värden, så nivån behöver inte skickas med till gästerna.
+        GameModel.botLevel = settings.botLevel;
 
         let val = settings.stockSize;
         let stockSize = val === 'debug' ? 2 : parseInt(val);
@@ -876,6 +879,23 @@ const NetworkController = {
         this.broadcastStatsSync();
         GameController.updateUI();
         GameView.showToast("Spelet startar!");
+    },
+
+    /*
+     * Värd: "Spela igen med samma spelare" direkt från vinnarrutan. Spelare som fortfarande
+     * är frånkopplade tas bort först. Gästerna får GAME_START som vanligt och följer med.
+     */
+    startRematch() {
+        const S = SessionModel;
+        if (!S.isHost || S.gameType !== 'online') return;
+        Object.keys(this.awayTimers).forEach(name => this.expireAwayPlayer(name));
+        if (S.connectedPlayersList.length < 2) {
+            GameView.showToast('Det behövs minst 2 spelare för en ny match.');
+            return;
+        }
+        GameView.hideWinnerModal();
+        this.broadcastSystemMessage('Värden startade en ny match med samma spelare.');
+        this.startOnlineGameHost();
     },
 
     /* ---------- Ta emot ---------- */
@@ -931,7 +951,7 @@ const NetworkController = {
         } else if (data.type === 'SETTINGS_UPDATE') {
             GameModel.gameMode = data.gameMode;
             GameModel.blitzTimeLimit = data.blitzTimeLimit;
-            SetupView.renderGuestSettings(data.gameMode, data.blitzTimeLimit, data.stockSize);
+            SetupView.renderGuestSettings(data.gameMode, data.blitzTimeLimit, data.stockSize, data.botLevel);
         } else if (data.type === 'LOBBY_UPDATE') {
             S.connectedPlayersList = data.players;
             S.connectedPlayersList.forEach(p => StatsModel.ensurePlayer(p.name));
@@ -1076,7 +1096,8 @@ const NetworkController = {
             type: 'SETTINGS_UPDATE',
             gameMode: settings.mode,
             blitzTimeLimit: settings.blitzTime,
-            stockSize: settings.stockSize
+            stockSize: settings.stockSize,
+            botLevel: settings.botLevel
         });
 
         this.broadcastLobby();

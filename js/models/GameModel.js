@@ -18,12 +18,25 @@ const GameModel = {
         // Dragloggen ligger i spelläget så att gästerna får den med varje uppdatering.
         gameId: 0,
         moveSeq: 0,
-        moveLog: []
+        moveLog: [],
+        // Matchens start och slut (värdens klocka), för sammanfattningen efter matchen.
+        startedAt: null,
+        endedAt: null
     },
 
     gameMode: 'standard',
     blitzTimeLimit: 20,
     blitzTimeRemaining: 20,
+
+    // Botarnas nivå: 'easy' | 'medium' | 'hard'. Botar körs bara lokalt/hos värden.
+    botLevel: 'medium',
+    // Lätt bot: chansen att den låter bli ett drag den kunde ha gjort (och avslutar turen),
+    // och chansen att den slänger ett slumpat kort på en slumpad hög. Avvägt i simuleringar
+    // så att en lätt bot vinner ungefär var tionde match mot en medelbot.
+    EASY_MISS_CHANCE: 0.1,
+    EASY_RANDOM_DISCARD_CHANCE: 0.15,
+    // Svår bot: hur många kort den högst planerar framåt för att kunna spela sin spelhög.
+    HARD_CHAIN_MAX: 6,
 
     listeners: {},
 
@@ -85,13 +98,20 @@ const GameModel = {
         s.gameId = (s.gameId || 0) + 1;
         s.moveSeq = 0;
         s.moveLog = [];
+        s.startedAt = Date.now();
+        s.endedAt = null;
         delete s.customWinMsg;
     },
 
+    /* Räknare per spelare för sammanfattningen efter matchen. */
+    emptyMatchStats() {
+        return { played: 0, jokers: 0, completed: 0, discarded: 0 };
+    },
+
     createSinglePlayers(botNames) {
-        this.state.players = [{ name: "Du", isBot: false, stock: [], hand: [], discards: [[], [], [], []] }];
+        this.state.players = [{ name: "Du", isBot: false, stock: [], hand: [], discards: [[], [], [], []], stats: this.emptyMatchStats() }];
         for (let i = 0; i < botNames.length; i++) {
-            this.state.players.push({ name: botNames[i], isBot: true, stock: [], hand: [], discards: [[], [], [], []] });
+            this.state.players.push({ name: botNames[i], isBot: true, stock: [], hand: [], discards: [[], [], [], []], stats: this.emptyMatchStats() });
         }
     },
 
@@ -104,7 +124,8 @@ const GameModel = {
             stock: [],
             hand: [],
             discards: [[], [], [], []],
-            color: p.color
+            color: p.color,
+            stats: this.emptyMatchStats()
         }));
     },
 
@@ -211,6 +232,11 @@ const GameModel = {
 
         const completed = targetVal === 12;
         this.recordMove(pIdx, cardToPlay, source, index, 'center', centerIndex, { completed });
+        if (p.stats) {
+            p.stats.played++;
+            if (cardToPlay.type === 'joker') p.stats.jokers++;
+            if (completed) p.stats.completed++;
+        }
 
         if (completed) {
             this.state.recycleDeck.push(...centerPile);
@@ -234,6 +260,7 @@ const GameModel = {
         let discarded = p.hand.splice(handIndex, 1)[0];
         p.discards[discardIndex].push(discarded);
         this.recordMove(pIdx, discarded, 'hand', handIndex, 'discard', discardIndex);
+        if (p.stats) p.stats.discarded++;
         this.state.selectedCard = null;
         return true;
     },
@@ -266,6 +293,7 @@ const GameModel = {
             let discarded = p.hand.splice(0, 1)[0];
             p.discards[0].push(discarded);
             this.recordMove(pIdx, discarded, 'hand', 0, 'discard', 0, { forced: true });
+            if (p.stats) p.stats.discarded++;
             return p.name;
         }
         return null;
@@ -282,16 +310,19 @@ const GameModel = {
         if (!bot || bot.isLeft) return { skipped: true };
         this.fillHand(pIdx);
 
+        const level = this.botLevel;
         // Varje drag tar ett kort från boten, så loopen tar alltid slut. Gränsen är bara ett skydd.
         for (let guard = 0; guard < 500; guard++) {
-            const play = this.findBotPlay(pIdx);
+            const play = this.findBotPlay(pIdx, level);
             if (!play) break;
+            // En lätt bot missar ibland resten av sina drag (men aldrig spelhögens kort).
+            if (level === 'easy' && play.source !== 'stock' && Math.random() < this.EASY_MISS_CHANCE) break;
             const result = this.playCard(pIdx, play.source, play.index, play.center);
             if (!result.success) break;
             if (result.winnerName) return { winnerName: result.winnerName };
         }
 
-        this.botDiscard(pIdx);
+        this.botDiscard(pIdx, level);
         return {};
     },
 
@@ -307,12 +338,16 @@ const GameModel = {
     /*
      * Botens nästa utspel i prioritetsordning:
      * 1. Starthögens kort.
-     * 2. Ett kort som gör att starthögens kort kan spelas direkt efteråt (även en joker).
+     * 2. Medel: ett kort som gör att starthögens kort kan spelas direkt efteråt (även en joker).
+     *    Svår (och tips): en hel kedja av kort fram till starthögens kort (findStockChain).
+     *    Lätt: ingen planering alls.
      * 3. Sifferkort från slänghögarna (frigör korten under).
      * 4. Sifferkort från handen.
      * 5. Jokrar från handen, men bara om handen inte innehåller något annat.
+     *
+     * level: 'easy' | 'medium' | 'hard' | 'hint' (tipsknappen, samma som svår).
      */
-    findBotPlay(pIdx) {
+    findBotPlay(pIdx, level = 'medium') {
         const bot = this.state.players[pIdx];
         const stockTop = bot.stock.length > 0 ? bot.stock[bot.stock.length - 1] : null;
 
@@ -327,7 +362,10 @@ const GameModel = {
         const numbers = candidates.filter(x => x.card.type !== 'joker');
         const jokers = candidates.filter(x => x.card.type === 'joker');
 
-        if (stockTop && stockTop.type !== 'joker') {
+        if (level === 'hard' || level === 'hint') {
+            const chain = this.findStockChain(pIdx);
+            if (chain) return chain;
+        } else if (level === 'medium' && stockTop && stockTop.type !== 'joker') {
             for (let c = 0; c < 4; c++) {
                 const needed = this.getTopValue(this.state.centerPiles[c]) + 1;
                 if (stockTop.value !== needed + 1) continue;
@@ -347,10 +385,81 @@ const GameModel = {
         return null;
     },
 
-    /* Boten avslutar turen: slänger sitt högsta sifferkort (jokrar sparas) på den bästa slänghögen. */
-    botDiscard(pIdx) {
+    /*
+     * Svår bot: hittar en följd av kort (slänghögarnas toppar, handkort och jokrar) som bygger
+     * en mitthög fram till spelhögens kort. Returnerar första draget i den billigaste följden
+     * (färst jokrar, sedan färst kort), eller null. Draget räknas om efter varje utspel.
+     */
+    findStockChain(pIdx) {
+        const bot = this.state.players[pIdx];
+        const stockTop = bot.stock.length > 0 ? bot.stock[bot.stock.length - 1] : null;
+        if (!stockTop || stockTop.type === 'joker') return null;
+
+        let best = null;
+        for (let c = 0; c < 4; c++) {
+            const top = this.getTopValue(this.state.centerPiles[c]);
+            const neededCount = stockTop.value - top - 1;
+            if (neededCount < 1 || neededCount > this.HARD_CHAIN_MAX) continue;
+
+            const discards = bot.discards.map(pile => pile.slice());
+            const usedHand = new Set();
+            const takeDiscard = (test) => {
+                for (let d = 0; d < 4; d++) {
+                    const t = discards[d][discards[d].length - 1];
+                    if (t && test(t)) {
+                        discards[d].pop();
+                        return { source: 'discard', index: d };
+                    }
+                }
+                return null;
+            };
+            const takeHand = (test) => {
+                const i = bot.hand.findIndex((card, h) => !usedHand.has(h) && test(card));
+                if (i === -1) return null;
+                usedHand.add(i);
+                return { source: 'hand', index: i };
+            };
+
+            let first = null;
+            let jokersUsed = 0;
+            let ok = true;
+            for (let v = top + 1; v < stockTop.value; v++) {
+                const isValue = card => card.type !== 'joker' && card.value === v;
+                const isJoker = card => card.type === 'joker';
+                let step = takeDiscard(isValue) || takeHand(isValue);
+                if (!step) {
+                    step = takeDiscard(isJoker) || takeHand(isJoker);
+                    if (step) jokersUsed++;
+                }
+                if (!step) { ok = false; break; }
+                if (!first) first = step;
+            }
+            if (!ok) continue;
+
+            const cost = jokersUsed * 10 + neededCount;
+            if (!best || cost < best.cost) best = { source: first.source, index: first.index, center: c, cost };
+        }
+        return best ? { source: best.source, index: best.index, center: best.center } : null;
+    },
+
+    /* Boten avslutar turen. En lätt bot slänger ibland ett slumpat kort på en slumpad hög. */
+    botDiscard(pIdx, level = 'medium') {
         const bot = this.state.players[pIdx];
         if (!bot || bot.hand.length === 0) return;
+        if (level === 'easy' && Math.random() < this.EASY_RANDOM_DISCARD_CHANCE) {
+            this.discard(pIdx, Math.floor(Math.random() * bot.hand.length), Math.floor(Math.random() * 4));
+            return;
+        }
+        const choice = this.chooseDiscard(pIdx);
+        this.discard(pIdx, choice.handIdx, choice.dIdx);
+    },
+
+    /*
+     * Bästa sättet att avsluta turen: det högsta sifferkortet (jokrar sparas) på den bästa
+     * slänghögen. Används av botarna och av tipsknappen. Returnerar { handIdx, dIdx }.
+     */
+    chooseDiscard(pIdx) {
+        const bot = this.state.players[pIdx];
 
         let handIdx = 0;
         bot.hand.forEach((card, i) => {
@@ -386,7 +495,31 @@ const GameModel = {
             });
         }
 
-        this.discard(pIdx, handIdx, dIdx);
+        return { handIdx, dIdx };
+    },
+
+    /* Finns det något kort (spelhög, slänghögar eller hand) som går att lägga på en mitthög? */
+    hasAnyPlay(pIdx) {
+        const p = this.state.players[pIdx];
+        if (!p) return false;
+        const sources = [{ source: 'stock', index: 0 }];
+        p.discards.forEach((_, d) => sources.push({ source: 'discard', index: d }));
+        p.hand.forEach((_, h) => sources.push({ source: 'hand', index: h }));
+        return sources.some(s => [0, 1, 2, 3].some(c => this.canPlayCard(pIdx, s.source, s.index, c)));
+    },
+
+    /*
+     * Tipsknappen: ett bra drag för spelaren.
+     * Returnerar { type: 'play', source, index, center }, { type: 'discard', handIndex, discardIndex } eller null.
+     */
+    findHint(pIdx) {
+        const p = this.state.players[pIdx];
+        if (!p) return null;
+        const play = this.findBotPlay(pIdx, 'hint');
+        if (play) return Object.assign({ type: 'play' }, play);
+        if (p.hand.length === 0) return null;
+        const choice = this.chooseDiscard(pIdx);
+        return { type: 'discard', handIndex: choice.handIdx, discardIndex: choice.dIdx };
     },
 
     /* ---------- Spelslut / spelare som lämnar ---------- */
@@ -394,6 +527,7 @@ const GameModel = {
     setWinner(winnerName, customMessage = null) {
         this.state.gameOver = true;
         this.state.winnerName = winnerName;
+        this.state.endedAt = Date.now();
         if (customMessage) this.state.customWinMsg = customMessage;
     },
 
