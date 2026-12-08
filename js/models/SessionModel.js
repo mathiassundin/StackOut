@@ -29,8 +29,17 @@ const SessionModel = {
     awaitingHost: false,
     // Värd: spelarnamn -> återanslutningsnyckel. Skickas aldrig till andra gäster.
     guestTokens: {},
+    // Värden har tagit bort (kickat) eller mutat dessa spelare. Namnen sparas med nameKey,
+    // så att det gäller även om spelaren går med igen. Följer med om värdskapet flyttas.
+    kickedNames: new Set(),
+    mutedNames: new Set(),
 
     SEAT_STORAGE_KEY: 'stackout_seat',
+
+    /* Namn jämförs utan skillnad på stora och små bokstäver (som när namnet kontrolleras). */
+    nameKey(name) {
+        return String(name == null ? '' : name).trim().toLowerCase();
+    },
 
     isOnline() {
         return this.gameType === 'online';

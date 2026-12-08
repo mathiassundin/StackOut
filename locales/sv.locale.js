@@ -67,6 +67,7 @@ I18n.register('sv', {
             <li>Den som ansluter mitt i en match kan titta på matchen och är med från nästa match.</li>
             <li>Försvinner värden mitt i en match tar en annan spelare över som värd, och matchen fortsätter med en ny rumskod. Värden kommer tillbaka med knappen ”Tillbaka till matchen”. Inom 60 sekunder finns platsen kvar, annars är värden med från nästa match.</li>
             <li>Tappar du anslutningen mitt i en match hålls din plats i 60 sekunder.</li>
+            <li>Värden kan muta en spelare i chatten eller ta bort den från rummet, i lobbyn eller vid spelarens namn under matchen.</li>
             <li>Alla väljer sitt eget språk. Ni kan spela ihop även om ni har olika språk.</li>
         </ul>`,
 
@@ -131,6 +132,14 @@ I18n.register('sv', {
     "lobby.bot": "🤖 Bot",
     "lobby.removeBotTitle": "Ta bort boten",
     "lobby.removeBotAria": "Ta bort {name}",
+    "lobby.kickTitle": "Ta bort från rummet",
+    "lobby.kickAria": "Ta bort {name} från rummet",
+    "lobby.muteTitle": "Muta i chatten",
+    "lobby.muteAria": "Muta {name} i chatten",
+    "lobby.unmuteTitle": "Slå på chatten igen",
+    "lobby.unmuteAria": "Slå på chatten igen för {name}",
+    "lobby.mutedMark": "Mutad i chatten",
+    "mod.confirmKick": "Ta bort {name} från rummet? {name} kan inte gå med igen så länge rummet finns.",
     "lobby.disconnected": "📵 Frånkopplad",
     "lobby.spectating": "👀 Tittar på",
     "lobby.watch": "👀 Titta på matchen",
@@ -166,6 +175,7 @@ I18n.register('sv', {
     "status.nameTaken": "Namnet ”{name}” är upptaget. Ändra namn och försök igen.",
     "status.seatGone": "Din plats i spelet finns inte längre. Gå med i rummet igen.",
     "status.roomFull": "Rummet är fullt (max 8 spelare)!",
+    "status.kicked": "Värden har tagit bort dig från rummet.",
 
     /* ---------- Systemmeddelanden i chatten (skickas som nycklar mellan spelarna) ---------- */
     "sys.roomReopened": "{name} öppnade rummet igen. Statistiken från förra gången finns kvar.",
@@ -180,6 +190,9 @@ I18n.register('sv', {
     "sys.botRemoved": "{name} har tagits bort från lobbyn.",
     "sys.playerLeftGame": "{name} har lämnat spelet. Deras kort har lagts till i kasserade högen.",
     "sys.rematch": "Värden startade en ny match med samma spelare.",
+    "sys.kicked": "Värden tog bort {name} från rummet.",
+    "sys.muted": "Värden har mutat {name} i chatten.",
+    "sys.unmuted": "{name} kan skriva i chatten igen.",
     "sys.hostMigrated": "{name} är ny värd, och matchen fortsätter. Rummets nya kod är {code}.",
 
     /* ---------- Chatt ---------- */
@@ -188,6 +201,7 @@ I18n.register('sv', {
     "chat.send": "Skicka",
     "chat.gameTitle": "Spelchat",
     "chat.invalid": "Ogiltigt meddelande! Endast ren text och chattens egna emojis är tillåtna.",
+    "chat.muted": "Värden har mutat dig, så du kan inte skriva i chatten.",
     "chat.emojiTitle": "Skicka: {label}{tip}",
     "chat.emojiTip": " (eller skriv {shortcut})",
     "chat.emojiAria": "Skicka {label}",

@@ -67,6 +67,7 @@ I18n.register('en', {
             <li>Anyone who joins in the middle of a match can watch it and plays from the next match.</li>
             <li>If the host disappears in the middle of a match, another player takes over as host, and the match continues with a new room code. The host comes back with the “Back to the match” button. Within 60 seconds the seat is still there; after that the host plays from the next match.</li>
             <li>If you lose your connection in the middle of a match, your seat is held for 60 seconds.</li>
+            <li>The host can mute a player in the chat or remove them from the room, in the lobby or by the player's name during the match.</li>
             <li>Everyone picks their own language. You can play together even if you use different languages.</li>
         </ul>`,
 
@@ -131,6 +132,14 @@ I18n.register('en', {
     "lobby.bot": "🤖 Bot",
     "lobby.removeBotTitle": "Remove the bot",
     "lobby.removeBotAria": "Remove {name}",
+    "lobby.kickTitle": "Remove from the room",
+    "lobby.kickAria": "Remove {name} from the room",
+    "lobby.muteTitle": "Mute in the chat",
+    "lobby.muteAria": "Mute {name} in the chat",
+    "lobby.unmuteTitle": "Unmute in the chat",
+    "lobby.unmuteAria": "Unmute {name} in the chat",
+    "lobby.mutedMark": "Muted in the chat",
+    "mod.confirmKick": "Remove {name} from the room? {name} can't join again while the room is open.",
     "lobby.disconnected": "📵 Disconnected",
     "lobby.spectating": "👀 Watching",
     "lobby.watch": "👀 Watch the match",
@@ -166,6 +175,7 @@ I18n.register('en', {
     "status.nameTaken": "The name “{name}” is taken. Change your name and try again.",
     "status.seatGone": "Your seat in the game no longer exists. Join the room again.",
     "status.roomFull": "The room is full (max 8 players)!",
+    "status.kicked": "The host removed you from the room.",
 
     /* ---------- System messages in the chat (sent as keys between players) ---------- */
     "sys.roomReopened": "{name} reopened the room. The statistics from last time are kept.",
@@ -180,6 +190,9 @@ I18n.register('en', {
     "sys.botRemoved": "{name} was removed from the lobby.",
     "sys.playerLeftGame": "{name} left the game. Their cards were added to the discarded pile.",
     "sys.rematch": "The host started a new match with the same players.",
+    "sys.kicked": "The host removed {name} from the room.",
+    "sys.muted": "The host muted {name} in the chat.",
+    "sys.unmuted": "{name} can write in the chat again.",
     "sys.hostMigrated": "{name} is the new host, and the match continues. The room's new code is {code}.",
 
     /* ---------- Chat ---------- */
@@ -188,6 +201,7 @@ I18n.register('en', {
     "chat.send": "Send",
     "chat.gameTitle": "Game chat",
     "chat.invalid": "Invalid message! Only plain text and the chat's own emojis are allowed.",
+    "chat.muted": "The host has muted you, so you can't write in the chat.",
     "chat.emojiTitle": "Send: {label}{tip}",
     "chat.emojiTip": " (or type {shortcut})",
     "chat.emojiAria": "Send {label}",

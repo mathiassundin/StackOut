@@ -57,6 +57,13 @@ const GameView = {
         this.el('pile-style-btn').onclick = () => handlers.onTogglePileStyle();
         this.el('hint-btn').onclick = () => handlers.onHint();
         this.el('player-stock-top').onclick = () => handlers.onSelectCard('stock', 0);
+        // Värdens knappar (muta, ta bort) vid motspelarnas namn ritas om hela tiden, så klicket fångas här.
+        this.el('opponents-container').onclick = (event) => {
+            const kick = event.target.closest('[data-mod-kick]');
+            if (kick) handlers.onKickSeat(parseInt(kick.dataset.modKick, 10));
+            const mute = event.target.closest('[data-mod-mute]');
+            if (mute) handlers.onToggleMuteSeat(parseInt(mute.dataset.modMute, 10));
+        };
 
         // Tangentbord: Enter/Mellanslag "klickar" på kort som inte är riktiga knappar,
         // och Escape avmarkerar det valda kortet.
@@ -298,7 +305,7 @@ const GameView = {
         I18n.setText(this.el('local-player-name'), 'game.myBoard', { name: this.displayName(user.name) });
 
         this.renderTurnBanner();
-        this.renderOpponents(state, myPlayerId);
+        this.renderOpponents(state, myPlayerId, vm.moderation || null);
         this.renderCenterPiles(state);
         this.renderOwnStock(state, user, myPlayerId, canAct);
         this.renderOwnDiscards(state, user, myPlayerId, canAct);
@@ -523,7 +530,8 @@ const GameView = {
         return order;
     },
 
-    renderOpponents(state, myPlayerId) {
+    /* moderation: { canModerate, muted } (se NetworkController.getModerationView), eller null. */
+    renderOpponents(state, myPlayerId, moderation = null) {
         let oppContainer = this.el('opponents-container');
         oppContainer.innerHTML = '';
         for (const i of this.opponentOrder(state.players.length, myPlayerId)) {
@@ -572,9 +580,17 @@ const GameView = {
                 badge = `<span style="background: #f59e0b; color: #000; font-size:0.7rem; padding: 2px 6px; border-radius: 4px; font-weight: 800;">${I18n.t('opp.playing')}</span>`;
             }
 
+            const isMuted = !!moderation && moderation.muted.includes(String(opp.name).trim().toLowerCase());
+            let modHTML = isMuted ? ` <span class="muted-mark" title="${ViewUtils.escapeHTML(I18n.t('lobby.mutedMark'))}" aria-label="${ViewUtils.escapeHTML(I18n.t('lobby.mutedMark'))}">🔇</span>` : '';
+            if (moderation && moderation.canModerate && !opp.isBot) {
+                const muteKey = isMuted ? 'lobby.unmute' : 'lobby.mute';
+                modHTML += ` <button class="opp-mod-btn" data-mod-mute="${i}" title="${ViewUtils.escapeHTML(I18n.t(muteKey + 'Title'))}" aria-label="${ViewUtils.escapeHTML(I18n.t(muteKey + 'Aria', { name: opp.name }))}">${isMuted ? '🔈' : '🔇'}</button>`;
+                modHTML += `<button class="opp-mod-btn" data-mod-kick="${i}" title="${ViewUtils.escapeHTML(I18n.t('lobby.kickTitle'))}" aria-label="${ViewUtils.escapeHTML(I18n.t('lobby.kickAria', { name: opp.name }))}">🦶</button>`;
+            }
+
             div.innerHTML = `
                 <div style="font-weight:bold; font-size:0.9rem; margin-bottom:0.4rem; display: flex; justify-content: space-between; align-items: center;">
-                    <span class="reaction-anchor" data-reaction-seat="${i}" style="color: ${ViewUtils.escapeHTML(opp.color || '#f8fafc')};">${ViewUtils.escapeHTML(opp.name)}</span>
+                    <span><span class="reaction-anchor" data-reaction-seat="${i}" style="color: ${ViewUtils.escapeHTML(opp.color || '#f8fafc')};">${ViewUtils.escapeHTML(opp.name)}</span>${modHTML}</span>
                     ${badge}
                 </div>
                 <div style="display:flex; gap:0.5rem; justify-content:space-between; align-items:flex-start; margin-bottom:0.4rem;">

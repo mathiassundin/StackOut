@@ -720,6 +720,34 @@ input[type="text"], select {
     background: #334155;
 }
 
+/* Värdens knappar: 🔇 muta i chatten och 🦶 ta bort (kicka) från rummet, i lobbylistan och vid motspelarnas namn. */
+.lobby-mod-btn,
+.opp-mod-btn {
+    background: transparent;
+    border: 1px solid #475569;
+    border-radius: 4px;
+    padding: 0 0.35rem;
+    margin-left: 0.4rem;
+    cursor: pointer;
+    font-size: 0.8rem;
+    line-height: 1.4;
+}
+
+.opp-mod-btn {
+    margin-left: 0.25rem;
+    font-size: 0.7rem;
+}
+
+.lobby-mod-btn:hover,
+.opp-mod-btn:hover {
+    background: #334155;
+}
+
+.muted-mark {
+    font-size: 0.75rem;
+    margin-left: 0.25rem;
+}
+
 /* ---------- Större kort när spelplanen är bred ---------- */
 @container board (min-width: 600px) {
     .card { width: 72px; height: 101px; }

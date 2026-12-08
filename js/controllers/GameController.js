@@ -24,6 +24,7 @@ const GameController = {
             canAct: this.canAct(),
             selectedCard: this.getSelectedCard(),
             spectating: SessionModel.spectating,
+            moderation: NetworkController.getModerationView(),
             soundOn: PreferencesModel.isSoundOn(),
             messyPiles: PreferencesModel.isMessyPiles()
         });

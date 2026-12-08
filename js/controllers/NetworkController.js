@@ -132,6 +132,8 @@ const NetworkController = {
                 S.myPeerId = id;
                 S.currentRoomId = id;
                 S.guestTokens = {};
+                S.kickedNames = new Set();
+                S.mutedNames = new Set();
                 S.connectedPlayersList = [{ id: 0, name: nick, isHost: true, isReady: true, peerId: id, color: Config.PLAYER_COLORS[0] }];
 
                 if (reopen) StatsModel.restoreHostRoomStats(reopen, nick);
@@ -884,6 +886,7 @@ const NetworkController = {
                 p.isReady = true;
                 p.peerId = peer.id;
                 delete p.disconnected;
+                delete p.muted;
             } else if (!p.isBot) {
                 p.isHost = false;
                 p.disconnected = true;
@@ -891,6 +894,9 @@ const NetworkController = {
         });
         // Värden står först i listan, som när ett rum skapas (se startOnlineGameHost).
         S.connectedPlayersList = [me].concat(list.filter(p => p !== me));
+        // Mutade och kickade spelare (kickedNames har gästen fått med lobbyuppdateringarna).
+        S.mutedNames = new Set(S.connectedPlayersList.filter(p => p.muted).map(p => S.nameKey(p.name)));
+        S.kickedNames.delete(S.nameKey(myName));
         S.connectedPlayersList.forEach(p => StatsModel.ensurePlayer(p.name));
 
         SetupView.applyOnlineSettings(this.lastHostSettings);
@@ -990,6 +996,10 @@ const NetworkController = {
         const S = SessionModel;
         const name = String(data.name || '').trim();
         const lower = name.toLowerCase();
+        if (S.kickedNames.has(S.nameKey(name))) {
+            this.rejectKicked(conn);
+            return;
+        }
         let entry = lower ? S.connectedPlayersList.find(p => !p.isBot && !p.isHost && String(p.name).toLowerCase() === lower) : null;
         let newcomer = false;
         if (entry && !entry.disconnected) entry = null;
@@ -1003,6 +1013,7 @@ const NetworkController = {
             }
             const id = S.nextLobbyId();
             entry = { id, name, isHost: false, isReady: false, color: S.nextFreeColor(id) };
+            if (S.mutedNames.has(S.nameKey(name))) entry.muted = true;
             S.connectedPlayersList.push(entry);
             StatsModel.ensurePlayer(name);
             newcomer = true;
@@ -1135,7 +1146,7 @@ const NetworkController = {
                     }
                     if (finished || !data) return;
                     if (data.type === 'REJOIN_ACCEPTED' || data.type === 'MIGRATE_LOBBY') finish({ peer, conn, data });
-                    else if (data.type === 'REJOIN_DENIED') finish(null);
+                    else if (data.type === 'REJOIN_DENIED' || data.type === 'KICKED') finish(null);
                 });
                 conn.on('close', () => {
                     if (conn === S.hostConnection) this.handleHostConnectionLost();
@@ -1266,6 +1277,110 @@ const NetworkController = {
         });
     },
 
+    /* ---------- Kicka och muta (värd) ---------- */
+
+    /* Värd: lobbyspelaren (en gäst, inte en bot) med ett visst namn. */
+    findGuestByName(name) {
+        const S = SessionModel;
+        const key = S.nameKey(name);
+        return S.connectedPlayersList.find(p => !p.isBot && !p.isHost && S.nameKey(p.name) === key);
+    },
+
+    /* Namnet på gästen med ett visst lobby-id (lobbylistan) eller en viss plats (spelbordet). */
+    guestNameByLobbyId(id) {
+        const p = SessionModel.connectedPlayersList.find(pl => pl.id === id);
+        return p ? p.name : null;
+    },
+
+    guestNameBySeat(seat) {
+        const p = GameModel.state.players[seat];
+        return p ? p.name : null;
+    },
+
+    /* Värd: fråga först, sedan ta bort spelaren. */
+    requestKick(name) {
+        if (!SessionModel.isHost || !name || !this.findGuestByName(name)) return;
+        if (!SetupView.confirmKick(name)) return;
+        this.kickPlayer(name);
+    },
+
+    /*
+     * Värd: ta bort en spelare från rummet. Namnet spärras så länge rummet finns, så att spelaren
+     * inte kan gå med igen. Mitt i en match är det som när spelaren lämnar: korten läggs i kasserade
+     * högen, och är bara en spelare kvar vinner den.
+     */
+    kickPlayer(name) {
+        const S = SessionModel;
+        if (!S.isHost) return;
+        const entry = this.findGuestByName(name);
+        if (!entry) return;
+        S.kickedNames.add(S.nameKey(entry.name));
+        const conn = entry.connectionId ? S.connections.find(c => c.connectionId === entry.connectionId) : null;
+        this.removeLobbyEntry(entry);
+        if (conn) {
+            // Anslutningen tas bort först, så att den inte räknas som ett avbrott när den stängs.
+            S.connections = S.connections.filter(c => c !== conn);
+            this.rejectKicked(conn);
+        }
+        this.broadcastLobby();
+        this.broadcastSystemMessage('sys.kicked', { name: entry.name });
+        this.removePlayerFromGame(entry.name);
+        GameController.updateUI();
+    },
+
+    /* Värd: säg till att spelaren är borttagen och stäng anslutningen. */
+    rejectKicked(conn) {
+        try { conn.send({ type: 'KICKED' }); } catch(e){}
+        setTimeout(() => { try { conn.close(); } catch(e){} }, 300);
+    },
+
+    /* Värd: muta spelaren i chatten, eller slå på chatten igen. */
+    toggleMute(name) {
+        const S = SessionModel;
+        if (!S.isHost) return;
+        const entry = this.findGuestByName(name);
+        if (!entry) return;
+        const muted = !entry.muted;
+        const key = S.nameKey(entry.name);
+        if (muted) {
+            entry.muted = true;
+            S.mutedNames.add(key);
+        } else {
+            delete entry.muted;
+            S.mutedNames.delete(key);
+        }
+        this.broadcastLobby();
+        this.broadcastSystemMessage(muted ? 'sys.muted' : 'sys.unmuted', { name: entry.name });
+        GameController.updateUI();
+    },
+
+    /* Gäst: värden tog bort oss. Ingen återanslutning, och vi följer inte med till en ny värd. */
+    handleKicked() {
+        const S = SessionModel;
+        if (S.pendingJoin) {
+            this.failJoin('status.kicked');
+            return;
+        }
+        S.hostConnection = null;
+        S.rejoinToken = null;
+        S.clearSavedSeat();
+        this.finishRejoin();
+        GameController.stopBlitzTimer();
+        SetupController.returnToMainMenu();
+        SetupController.showOnlineSetup();
+        SetupView.setStatus('status.kicked');
+    },
+
+    /* Spelbordet: vilka som är mutade, och om jag (värden) kan kicka och muta. */
+    getModerationView() {
+        const S = SessionModel;
+        if (S.gameType !== 'online') return null;
+        return {
+            canModerate: S.isHost,
+            muted: S.connectedPlayersList.filter(p => p.muted).map(p => S.nameKey(p.name))
+        };
+    },
+
     /* ---------- Livstecken ---------- */
 
     startHeartbeat() {
@@ -1361,6 +1476,8 @@ const NetworkController = {
         S.rejoinToken = null;
         S.awaitingHost = false;
         S.guestTokens = {};
+        S.kickedNames = new Set();
+        S.mutedNames = new Set();
         S.clearSavedSeat();
         this.matchRunning = false;
         S.spectating = false;
@@ -1523,7 +1640,7 @@ const NetworkController = {
     broadcastLobby() {
         const matchInProgress = this.isMatchRunning();
         SessionModel.connections.forEach(c => {
-            try { c.send({ type: 'LOBBY_UPDATE', players: SessionModel.connectedPlayersList, matchInProgress }); } catch(e){}
+            try { c.send({ type: 'LOBBY_UPDATE', players: SessionModel.connectedPlayersList, matchInProgress, kicked: Array.from(SessionModel.kickedNames) }); } catch(e){}
         });
         this.updateLobbyUI();
     },
@@ -1792,6 +1909,8 @@ const NetworkController = {
                 GameView.showToast(I18n.t('toast.hostLeft'));
             }
             setTimeout(() => SetupController.returnToMainMenu(), 1500);
+        } else if (data.type === 'KICKED') {
+            this.handleKicked();
         } else if (data.type === 'ROOM_FULL') {
             this.failJoin('status.roomFull');
             setTimeout(() => SetupController.returnToMainMenu(), 1500);
@@ -1812,6 +1931,8 @@ const NetworkController = {
         } else if (data.type === 'LOBBY_UPDATE') {
             S.connectedPlayersList = data.players;
             S.connectedPlayersList.forEach(p => StatsModel.ensurePlayer(p.name));
+            // Behövs om värdskapet flyttas hit (se becomeHostAfterMigration).
+            S.kickedNames = new Set((Array.isArray(data.kicked) ? data.kicked : []).map(n => S.nameKey(n)));
 
             // Under ett pågående spel är myPlayerId spelplatsen (satt vid GAME_START) och får inte
             // skrivas över av lobby-id, annars styr man plötsligt en annan spelare.
@@ -1873,6 +1994,14 @@ const NetworkController = {
             this.handleGuestAction(conn, data, () =>
                 GameController.executeDiscard(data.playerId, data.handIndex, data.discardIndex));
         } else if (data.type === 'CHAT_MESSAGE') {
+            if (S.isHost) {
+                // Bara spelare i rummet får skriva, mutade spelares meddelanden skickas inte vidare,
+                // och avsändaren är alltid spelaren som anslutningen hör till.
+                const sender = S.findPlayerByConnection(conn);
+                if (!sender || sender.muted) return;
+                data.sender = sender.name;
+                data.color = sender.color || data.color;
+            }
             ChatController.appendChatMessage(data.sender, data.text, false, data.color, data.time || ChatModel.getTimestamp());
             if (S.isHost) {
                 S.connections.forEach(c => {
@@ -1932,6 +2061,11 @@ const NetworkController = {
         let lowerName = String(data.name || '').trim().toLowerCase();
         let nameExists = S.connectedPlayersList.some(p => p.name.trim().toLowerCase() === lowerName);
 
+        if (S.kickedNames.has(S.nameKey(data.name))) {
+            this.rejectKicked(conn);
+            return;
+        }
+
         if (!lowerName || nameExists) {
             conn.send({ type: 'NAME_TAKEN', name: data.name });
             setTimeout(() => { try { conn.close(); } catch(e){} }, 200);
@@ -1958,6 +2092,7 @@ const NetworkController = {
             connectionId: conn.connectionId,
             color: assignedColor
         });
+        if (S.mutedNames.has(S.nameKey(data.name))) S.connectedPlayersList[S.connectedPlayersList.length - 1].muted = true;
 
         // Nyckeln skickas bara till gästen själv och används för att ta tillbaka platsen.
         const token = S.generateToken();

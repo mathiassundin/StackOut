@@ -22,6 +22,8 @@
         onOpenLocalStats: () => StatsController.openLocalStats(),
         onAddBot: () => NetworkController.addBot(),
         onRemoveBot: (id) => NetworkController.removeBot(id),
+        onKickPlayer: (id) => NetworkController.requestKick(NetworkController.guestNameByLobbyId(id)),
+        onToggleMute: (id) => NetworkController.toggleMute(NetworkController.guestNameByLobbyId(id)),
         onToggleReady: () => NetworkController.toggleReadyStatus(),
         onWatchMatch: () => NetworkController.startSpectating(),
         onStartOnlineGame: () => NetworkController.startOnlineGameHost(),
@@ -48,7 +50,9 @@
         onClearSelection: () => GameController.clearSelection(),
         onSelectCard: (source, index) => GameController.selectCard(source, index),
         onPlayToCenter: (index) => GameController.playToCenter(index),
-        onOwnDiscard: (index) => GameController.clickOwnDiscard(index)
+        onOwnDiscard: (index) => GameController.clickOwnDiscard(index),
+        onKickSeat: (seat) => NetworkController.requestKick(NetworkController.guestNameBySeat(seat)),
+        onToggleMuteSeat: (seat) => NetworkController.toggleMute(NetworkController.guestNameBySeat(seat))
     });
 
     DragView.bind({

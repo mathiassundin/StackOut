@@ -35,6 +35,16 @@ const ChatController = {
             return false;
         }
 
+        // Värden har mutat mig: meddelandet skulle ändå inte skickas vidare.
+        if (SessionModel.gameType === 'online' && !SessionModel.isHost) {
+            const me = SessionModel.findMe();
+            if (me && me.muted) {
+                SetupView.setStatus('chat.muted');
+                GameView.showToast(I18n.t('chat.muted'));
+                return false;
+            }
+        }
+
         let senderName = I18n.t('common.player');
         let senderColor = '#38bdf8';
 

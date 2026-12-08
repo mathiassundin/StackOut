@@ -49,6 +49,10 @@ const SetupView = {
         this.el('connected-players-list').onclick = (event) => {
             const btn = event.target.closest('[data-remove-bot]');
             if (btn) handlers.onRemoveBot(parseInt(btn.dataset.removeBot, 10));
+            const kick = event.target.closest('[data-kick-player]');
+            if (kick) handlers.onKickPlayer(parseInt(kick.dataset.kickPlayer, 10));
+            const mute = event.target.closest('[data-mute-player]');
+            if (mute) handlers.onToggleMute(parseInt(mute.dataset.mutePlayer, 10));
         };
         this.el('toggle-ready-btn').onclick = () => handlers.onToggleReady();
         this.el('watch-match-btn').onclick = () => handlers.onWatchMatch();
@@ -328,9 +332,21 @@ const SetupView = {
                 statusText = `<span style="color:#f87171; font-weight:bold;">${I18n.t('lobby.notReady')}</span>`;
             }
 
-            li.innerHTML = `<span style="color: ${ViewUtils.escapeHTML(p.color)}; font-weight: bold;">${ViewUtils.escapeHTML(p.name)}</span><span>${statusText}</span>`;
+            // Värden kan muta och ta bort gäster (inte botar och inte sig själv).
+            if (isHost && !p.isHost && !p.isBot) {
+                const muteKey = p.muted ? 'lobby.unmute' : 'lobby.mute';
+                statusText += ` <button class="lobby-mod-btn" data-mute-player="${p.id}" title="${ViewUtils.escapeHTML(I18n.t(muteKey + 'Title'))}" aria-label="${ViewUtils.escapeHTML(I18n.t(muteKey + 'Aria', { name: p.name }))}">${p.muted ? '🔈' : '🔇'}</button>`;
+                statusText += `<button class="lobby-mod-btn" data-kick-player="${p.id}" title="${ViewUtils.escapeHTML(I18n.t('lobby.kickTitle'))}" aria-label="${ViewUtils.escapeHTML(I18n.t('lobby.kickAria', { name: p.name }))}">🦶</button>`;
+            }
+            const mutedMark = p.muted ? ` <span class="muted-mark" title="${ViewUtils.escapeHTML(I18n.t('lobby.mutedMark'))}" aria-label="${ViewUtils.escapeHTML(I18n.t('lobby.mutedMark'))}">🔇</span>` : '';
+
+            li.innerHTML = `<span style="color: ${ViewUtils.escapeHTML(p.color)}; font-weight: bold;">${ViewUtils.escapeHTML(p.name)}${mutedMark}</span><span>${statusText}</span>`;
             list.appendChild(li);
         });
+    },
+
+    confirmKick(name) {
+        return confirm(I18n.t('mod.confirmKick', { name }));
     },
 
     setAddBotEnabled(enabled) {
